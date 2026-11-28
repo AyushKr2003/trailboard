@@ -147,6 +147,17 @@ main { display: flex; flex-direction: column; justify-content: center; width: mi
   border-top: 1px solid var(--rule); font-weight: 600; color: var(--dim); cursor: pointer; }
 .foot:hover { color: var(--fg); }
 
+/* suggestions as you type: what was typed, then pages from history */
+.sugg { right: 0; width: auto; transform-origin: 50% 0; }
+.sugg.open > * { animation: none; } /* rows change with every key: no arrival each time */
+.sg { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px; border-radius: var(--r-sm); cursor: pointer; }
+.sg .i { flex: none; width: 16px; height: 16px; color: var(--faint); }
+.sg .lb { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg .lb b { font-weight: 700; }
+.sg .dt { flex: none; max-width: 45%; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg.hi { background: var(--hover); }
+.sg.hi .i { color: var(--dim); }
+
 /* sections */
 section { margin-top: 40px; }
 .sec-h { display: flex; align-items: center; justify-content: space-between; height: 24px; margin: 0 0 10px; padding: 0 2px;
@@ -375,6 +386,7 @@ body.intro .corner { transition-delay: .3s; }
       <input id="q" type="text" autofocus spellcheck="false" aria-label="Search or address">
       <span class="enter"><span id="does">Search</span><kbd>Enter</kbd></span>
       <div class="menu panel" id="menu" role="listbox"></div>
+      <div class="menu panel sugg" id="sugg" role="listbox" aria-label="Suggestions"></div>
     </div>
   </form>
 
@@ -1036,7 +1048,7 @@ function highlight(i) {
   items[hi].scrollIntoView({ block: "nearest" });
 }
 function openMenu(open) {
-  if (open) closePops();
+  if (open) { closePops(); showSugg(false); }
   $("menu").classList.toggle("open", open);
   $("engine").setAttribute("aria-expanded", String(open));
   if (open) {
@@ -1084,6 +1096,66 @@ $("f").addEventListener("submit", (e) => {
   setTimeout(() => $("bar").classList.remove("sent"), 90);
   act("go:" + q);
 });
+
+// ---- suggestions --------------------------------------------------------
+
+// As you type, the app answers with the address bar's rows for the text
+// (`tbSuggest`): what was typed, then pages from history that match. ↑/↓
+// pick one, Enter opens it here (Ctrl+Enter beside), Esc closes the list.
+const SICON = {
+  search: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>',
+  globe: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16"/></svg>',
+  clock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+};
+let sugg = [], si = 0;
+const suggOpen = () => $("sugg").classList.contains("open");
+function showSugg(open) { $("sugg").classList.toggle("open", open && sugg.length > 0); }
+function hiSugg(i) {
+  si = Math.max(0, Math.min(sugg.length - 1, i));
+  [...$("sugg").children].forEach((el, k) => el.classList.toggle("hi", k === si));
+  $("sugg").children[si]?.scrollIntoView({ block: "nearest" });
+}
+// `at`: the letters that matched (indices into the label's characters).
+function marked(label, at) {
+  const on = new Set(at);
+  return Array.from(label).map((c, i) => (on.has(i) ? `<b>${esc(c)}</b>` : esc(c))).join("");
+}
+function goSugg(k, beside) {
+  const row = sugg[k];
+  if (!row) return;
+  showSugg(false);
+  open(row[1], beside);
+}
+window.tbSuggest = function (r) {
+  if (r.q !== $("q").value) return; // typed on since
+  sugg = r.rows;
+  const address = looksLikeAddress(r.q.trim());
+  $("sugg").innerHTML = sugg
+    .map(([label, , detail, at, hist], k) =>
+      `<div class="sg" role="option" data-k="${k}">${hist ? SICON.clock : address ? SICON.globe : SICON.search}<span class="lb">${marked(label, at)}</span><span class="dt">${esc(detail)}</span></div>`)
+    .join("");
+  hiSugg(0);
+  showSugg(document.activeElement === $("q") && !isOpen());
+};
+$("q").addEventListener("input", () => {
+  if ($("q").value.trim()) act("suggest:" + $("q").value);
+  else { sugg = []; showSugg(false); }
+});
+$("q").addEventListener("keydown", (e) => {
+  if (!suggOpen() || e.altKey || e.metaKey) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") hiSugg(si + (e.key === "ArrowDown" ? 1 : -1));
+  else if (e.key === "Enter") goSugg(si, e.ctrlKey);
+  else if (e.key === "Escape") showSugg(false);
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+});
+$("q").addEventListener("focus", () => showSugg($("q").value.trim() !== "" && !isOpen()));
+$("q").addEventListener("blur", () => showSugg(false));
+$("sugg").addEventListener("mousedown", (e) => e.preventDefault()); // the field keeps the caret
+$("sugg").addEventListener("click", (e) => { const el = e.target.closest(".sg"); if (el) goSugg(+el.dataset.k, besideClick(e)); });
+$("sugg").addEventListener("auxclick", (e) => { const el = e.target.closest(".sg"); if (el && e.button === 1) goSugg(+el.dataset.k, true); });
+$("sugg").addEventListener("mousemove", (e) => { const el = e.target.closest(".sg"); if (el && +el.dataset.k !== si) hiSugg(+el.dataset.k); });
 
 // ---- keys ---------------------------------------------------------------
 

@@ -10,7 +10,9 @@
 //! a new card beside the start page, joined by a trail as a link would be
 //! (Ctrl+click, middle click); [`ENGINE`] and an engine's id;
 //! [`GUIDE`] to open the search engine guide; and [`SAVE`] and the page's
-//! groups and parts as JSON (`storage::start`) whenever the user changes them.
+//! groups and parts as JSON (`storage::start`) whenever the user changes them;
+//! and [`SUGGEST`] and the text in the field as it is typed, which the app
+//! answers with the address bar's rows for it ([`suggest_script`]).
 
 use std::collections::BTreeMap;
 
@@ -32,6 +34,9 @@ pub const ENGINE: &str = "engine:";
 pub const GUIDE: &str = "engines";
 /// What comes before the page's pins and parts (JSON) when they change.
 pub const SAVE: &str = "start:";
+
+/// What comes before the field's text as it is typed: asks for suggestions.
+pub const SUGGEST: &str = "suggest:";
 
 /// Recent pages the start page shows at most (one row of small cards).
 pub const RECENT: usize = 4;
@@ -82,6 +87,22 @@ fn state(start: &StartPage, icons: &Icons) -> String {
 /// changed them).
 pub fn state_script(start: &StartPage, icons: &Icons) -> String {
     format!("window.tbStart && window.tbStart(JSON.parse({}))", state(start, icons))
+}
+
+/// Gives a live start page the suggestions for `query` (`rows`, as the
+/// address bar lists them): each `[label, address, detail, marked
+/// letters, from history]`. The page drops them if its field no longer
+/// holds `query`.
+pub fn suggest_script(query: &str, rows: &[crate::ui::palette::Row]) -> String {
+    let list: Vec<serde_json::Value> = rows
+        .iter()
+        .filter_map(|r| match &r.item {
+            crate::ui::palette::Item::Open(url) => Some(serde_json::json!([r.label, url, r.detail, r.positions, r.history.is_some()])),
+            _ => None,
+        })
+        .collect();
+    let json = serde_json::json!({ "q": query, "rows": list }).to_string();
+    format!("window.tbSuggest && window.tbSuggest(JSON.parse({}))", web::js_string(&json))
 }
 
 /// The start page for theme `th`, searching with `engine`, showing `start`
@@ -150,6 +171,20 @@ mod tests {
     }
 
     #[test]
+    fn suggestions_go_to_the_page_as_json() {
+        use crate::ui::palette::{Item, Row};
+        let row = |item, label: &str, history: bool| Row { item, label: label.into(), detail: "d".into(), positions: vec![0, 1], dot: None, history: history.then(|| "h".into()) };
+        let rows = [row(Item::Open("https://a.org/".into()), "A \"</script>", true), row(Item::Command(crate::ui::palette::Command::Fit), "Fit", false)];
+        let script = suggest_script("a", &rows);
+        assert!(script.starts_with("window.tbSuggest && window.tbSuggest(JSON.parse(\""), "{script}");
+        assert!(!script.contains("</script>"), "{script}");
+        let inner = script.split_once("JSON.parse(").unwrap().1.trim_end_matches(')');
+        let json: serde_json::Value = serde_json::from_str(&serde_json::from_str::<String>(inner).unwrap()).unwrap();
+        assert_eq!(json["q"], "a");
+        assert_eq!(json["rows"], serde_json::json!([["A \"</script>", "https://a.org/", "d", [0, 1], true]]), "only pages");
+    }
+
+    #[test]
     fn recent_pages_are_web_pages_once_each() {
         use storage::pagetext::Visit;
         let v = |url: &str, title: &str| Visit { url: url.into(), title: title.into(), seen_ms: 0 };
@@ -169,7 +204,7 @@ mod tests {
     fn the_pages_send_only_known_messages() {
         for page in [PAGE, include_str!("engines.html")] {
             for msg in page.split("act(\"").skip(1).filter_map(|s| s.split('"').next()) {
-                assert!([GO, BESIDE, ENGINE, GUIDE, SAVE].contains(&msg), "unknown message {msg}");
+                assert!([GO, BESIDE, ENGINE, GUIDE, SAVE, SUGGEST].contains(&msg), "unknown message {msg}");
             }
         }
     }

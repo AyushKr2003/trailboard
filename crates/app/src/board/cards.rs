@@ -9,9 +9,10 @@ use scene::settings::self as prefs;
 use scene::{caret, Change, Edge, motion, Node, NodeId, placement, read, Rect, Vec2};
 use web::Page;
 
-use crate::app::{App, Card, FULL_FPS, home_relative, PageKeys};
+use crate::app::{App, Card, FULL_FPS, home_relative, PageKeys, visits_for};
 use crate::system::launch;
 use crate::ui::menu;
+use crate::ui::palette;
 use crate::ui::omnibox::{Omnibox, Target};
 use crate::ui::palette::Command;
 
@@ -193,6 +194,8 @@ impl App {
             }
         } else if action == crate::builtin::start::GUIDE {
             self.show_engines(id);
+        } else if let Some(query) = action.strip_prefix(crate::builtin::start::SUGGEST) {
+            self.start_suggest(id, query);
         } else if let Some(json) = action.strip_prefix(crate::builtin::start::SAVE) {
             match storage::start::from_json(json) {
                 Some(start) => self.set_start_page(id, start),
@@ -202,6 +205,19 @@ impl App {
             return false;
         }
         true
+    }
+
+    /// Start page `id`'s field holds `query`: send it the address bar's
+    /// suggestions (what was typed, then matching pages from history).
+    pub(crate) fn start_suggest(&self, id: NodeId, query: &str) {
+        let Some(card) = self.cards.get(&id).filter(|c| self.is_start(id) && c.page.kind() == web::PageKind::App) else { return };
+        let rows = if query.trim().is_empty() {
+            Vec::new()
+        } else {
+            let visits = visits_for(&self.page_index, &self.visits_cache, query, false);
+            palette::address_rows(query, false, &visits, &self.settings, "This card")
+        };
+        card.page.run_script(&crate::builtin::start::suggest_script(query, &rows));
     }
 
     /// The icons a start page shows: its pinned sites' and `recent` pages'.

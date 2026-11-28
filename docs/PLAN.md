@@ -1572,6 +1572,14 @@ into the same card), screenshot of the list. **Next up:** as before,
 the owner merges `perf-skips`; then dmabuf (PB1 (4)) or PB2's overdraw.
 Later idea: the field could show the highlighted row's address while
 ↑/↓ walk, and complete a typed host inline.
+Then (same day, owner: "same suggestion … in the startpage card"): the
+start page's box sends `suggest:` + its text (`builtin::start::SUGGEST`)
+as you type; `App::start_suggest` answers with `address_rows` through
+`window.tbSuggest` (`start::suggest_script`, unit-tested), and the page
+drops a reply for text it no longer holds. ↑/↓ move in the list while
+it is open (so ↓ reaches the recent cards only after Esc). Verified:
+tests, clippy, a scripted run (`bet`, ↓, Enter loaded the history page
+into the start card); no screenshot (the owner was using the machine).
 
 **Session before:** 2026-11-27 (fifty-sixth): **real-GPU check, then the
 skipped frames**, owner: "you can test it in real gpu in this pc … in

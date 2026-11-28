@@ -20,6 +20,11 @@ log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   row, Enter or a click opens it where the bar opens things, Shift+Enter
   beside, Shift+Delete forgets a history page. A private space doesn't
   list the pages seen last.
+- **The start page suggests as you type, too**: under its search box, the
+  search or address you typed (*This card*), then matching pages from
+  history, the same rows as the address bar. ↑/↓ pick one, Enter opens
+  it in the card, Ctrl+Enter or a middle click beside it, Esc closes the
+  list.
 - **Custom trails: any card can join a trail, or leave one**, so a named,
   coloured trail can hold any cards you like. On the board, `a` puts
   letters on the other cards in view: type one (or click the card) and

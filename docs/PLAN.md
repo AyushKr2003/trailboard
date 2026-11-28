@@ -1553,7 +1553,27 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2026-11-27 (fifty-sixth): **real-GPU check, then the
+**Last session:** 2026-11-28 (fifty-seventh): **address-bar
+suggestions**, asked by the owner (Ctrl+L / Ctrl+T showed nothing under
+the field, "like other browsers … history urls or the search query").
+The address targets (`Target::is_address`: Focused, NewCard, Beside,
+Behind) are now lists: `palette::address_rows` (unit-tested) gives what
+was typed as an address or search first (its detail says where it
+opens), then up to `MAX_ADDRESS` (8) history matches; empty, or Ctrl+L's
+address still all selected, the pages seen last (none in a private
+space, as its start page). Enter / a click open the row through
+`App::open_address` (the old Enter code, moved), so the target still
+decides where. Decided: plain rows, no sections; no inline completion
+in the field; the bar now sits centred with the list's scrim like
+Ctrl+K, not right of the sidebar. Verified: clippy, all tests, a
+scripted run (empty → 2 recent pages; `beta` → search + the history
+page marked; ↓ Enter opened it in a new card; Ctrl+L `alp` Enter loaded
+into the same card), screenshot of the list. **Next up:** as before,
+the owner merges `perf-skips`; then dmabuf (PB1 (4)) or PB2's overdraw.
+Later idea: the field could show the highlighted row's address while
+↑/↓ walk, and complete a typed host inline.
+
+**Session before:** 2026-11-27 (fifty-sixth): **real-GPU check, then the
 skipped frames**, owner: "you can test it in real gpu in this pc … in
 half", then "your way". Local harness (scratchpad `gputest.py`: the
 saved 1080p page, a half-screen window on the current workspace, CPU from
@@ -1570,7 +1590,7 @@ verified on CI (no Omarchy theme there, so nothing to see). **Next up:**
 the owner merges `perf-skips`; then dmabuf (PB1 (4)), measured locally,
 or PB2's overdraw on CI.
 
-**Session before:** 2026-11-27 (fifty-fifth): **PB1 steps 1–2** (video),
+**Earlier:** 2026-11-27 (fifty-fifth): **PB1 steps 1–2** (video),
 asked by the owner ("merge it in main and start the next step"): merged
 `perf-idle` into `master` (fast-forward, pushed), then branch
 `perf-copy`. Done: `damage::page_copy_from` (unit-tested: white,

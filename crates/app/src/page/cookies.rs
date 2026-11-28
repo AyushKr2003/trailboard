@@ -24,7 +24,8 @@ impl App {
         }
     }
 
-    /// The rows under a list field: the palette's or the history view's.
+    /// The rows under a list field: the palette's, the history view's, an
+    /// address bar's….
     pub(crate) fn list_rows(&self, ob: &Omnibox) -> Vec<palette::Row> {
         if ob.target == Target::Photo {
             let current = self.spaces.active_entry().photo.as_deref();
@@ -43,6 +44,23 @@ impl App {
         if ob.target == Target::History {
             let visits = visits_for(&self.page_index, &self.visits_cache, &ob.text, true);
             return palette::history_rows(&ob.text, &self.scene, &visits, local_ms(now_ms()), local_ms);
+        }
+        if ob.target.is_address() {
+            // Nothing typed (or the address Ctrl+L put there, all
+            // selected): the pages seen last; else history matching it.
+            let fresh = ob.text.trim().is_empty() || ob.select_all;
+            // A private space doesn't show the pages seen last (as its start page).
+            let visits = match fresh {
+                true if self.is_private() => Vec::new(),
+                true => visits_for(&self.page_index, &self.visits_cache, "", true),
+                false => visits_for(&self.page_index, &self.visits_cache, &ob.text, false),
+            };
+            let detail = match ob.target {
+                Target::Focused if self.focused_page().is_some() => "This card",
+                Target::Beside | Target::Behind => "Beside",
+                _ => "New card",
+            };
+            return palette::address_rows(&ob.text, fresh, &visits, &self.settings, detail);
         }
         if palette::is_command(ob.query()) {
             return palette::command_rows(ob.query(), &self.recent_commands, &self.keys.aliases, &|k, x| self.command_values(k, x));

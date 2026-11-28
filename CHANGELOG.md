@@ -11,6 +11,15 @@ log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 
 ### Added
 
+- **The address bar suggests as you type.** Ctrl+L, Ctrl+T, `o`, `O` and
+  `xo` now show a list under the field: empty (or holding the card's
+  address, still all selected), the pages you saw last; as you type,
+  the search or address you typed first, saying where it opens (*This
+  card*, *New card*, *Beside*), then up to eight pages from history that
+  match, their matching letters marked. ↑/↓ (or Ctrl+N/Ctrl+P) pick a
+  row, Enter or a click opens it where the bar opens things, Shift+Enter
+  beside, Shift+Delete forgets a history page. A private space doesn't
+  list the pages seen last.
 - **Custom trails: any card can join a trail, or leave one**, so a named,
   coloured trail can hold any cards you like. On the board, `a` puts
   letters on the other cards in view: type one (or click the card) and

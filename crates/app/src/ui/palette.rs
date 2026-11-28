@@ -520,6 +520,35 @@ fn chain_about(typed: &str, aliases: &userkeys::Aliases) -> Option<String> {
     (steps.len() > 1).then(|| format!("Runs {} commands in turn", steps.len()))
 }
 
+/// History rows an address bar suggests at most.
+pub const MAX_ADDRESS: usize = 8;
+
+/// An address bar's rows (Ctrl+L, Ctrl+T): what is in the field, as an
+/// address or a search (`detail` says where it opens), then `visits`:
+/// pages from history that match it (best first), or, when `recent` (the
+/// field is empty or holds Ctrl+L's address untouched), the pages seen
+/// last. Each page once.
+pub fn address_rows(query: &str, recent: bool, visits: &[Visit], settings: &Settings, detail: &str) -> Vec<Row> {
+    let mut out = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    if let Some(r) = settings.resolve(query) {
+        let label = match &r {
+            Resolved::Address(_) => query.trim().to_string(),
+            Resolved::Search { .. } => r.label(),
+        };
+        let url = r.into_url();
+        seen.insert(url.clone());
+        out.push(Row { item: Item::Open(url), label, detail: detail.to_string(), positions: Vec::new(), dot: None, history: None });
+    }
+    for v in visits.iter().filter(|v| seen.insert(v.url.clone())).take(MAX_ADDRESS) {
+        let label = if v.title.trim().is_empty() { v.url.clone() } else { v.title.clone() };
+        let positions = if recent { Vec::new() } else { pagetext::highlight(query, &label) };
+        let detail = format!("History · {}", host(&v.url));
+        out.push(Row { item: Item::Open(v.url.clone()), label, detail, positions, dot: None, history: Some(v.url.clone()) });
+    }
+    out
+}
+
 /// Pages the history view lists at most.
 pub const HISTORY_LIST: usize = 500;
 
@@ -1431,6 +1460,36 @@ mod tests {
         let r2 = rows("hypr", &s2, &used, &closed, &SpaceIndex::default(), &[], &Settings::default());
         assert!(!r2.iter().any(|r| r.item == Item::Closed(d.id)));
         assert!(r2.iter().any(|r| r.item == Item::Card(d.id)));
+    }
+
+    #[test]
+    fn address_bar_rows() {
+        let v = |url: &str, title: &str| Visit { url: url.into(), title: title.into(), seen_ms: 0 };
+        let set = Settings::default();
+        let visits = [v("https://www.rust-lang.org/learn", "Learn Rust"), v("https://doc.rust-lang.org/", ""), v("https://www.rust-lang.org/learn", "Learn Rust")];
+
+        // Nothing typed: the pages seen last, each once, nothing marked.
+        let rows0 = address_rows("", true, &visits, &set, "New card");
+        let items: Vec<&Item> = rows0.iter().map(|r| &r.item).collect();
+        assert_eq!(items, [&Item::Open("https://www.rust-lang.org/learn".into()), &Item::Open("https://doc.rust-lang.org/".into())]);
+        assert_eq!(rows0[0].detail, "History · rust-lang.org");
+        assert_eq!(rows0[1].label, "https://doc.rust-lang.org/", "no title: its address");
+        assert!(rows0.iter().all(|r| r.positions.is_empty() && r.history.is_some()));
+
+        // Typed: the search first, saying where it opens, then history marked.
+        let found = address_rows("rust", false, &visits, &set, "This card");
+        assert!(found[0].label.contains("“rust”") && found[0].detail == "This card" && found[0].history.is_none());
+        assert_eq!(found.len(), 3);
+        assert!(!found[1].positions.is_empty());
+
+        // An address typed is its own row, and history doesn't repeat it.
+        let found = address_rows("https://doc.rust-lang.org/", false, &visits, &set, "New card");
+        assert_eq!(found[0].label, "https://doc.rust-lang.org/");
+        assert_eq!(found.iter().filter(|r| r.item == Item::Open("https://doc.rust-lang.org/".into())).count(), 1);
+
+        // Many pages: a few at most.
+        let many: Vec<Visit> = (0..20).map(|i| v(&format!("https://e.com/{i}"), "E")).collect();
+        assert_eq!(address_rows("", true, &many, &set, "New card").len(), MAX_ADDRESS);
     }
 
     #[test]

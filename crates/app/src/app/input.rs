@@ -173,9 +173,12 @@ impl App {
                     }
                     return;
                 }
-                self.omnibox = None;
+                let target = self.omnibox.take().map(|ob| ob.target);
                 if button == MouseButton::Left {
-                    self.run_palette(rows[i].clone(), self.mods.shift_key());
+                    match (target, &rows[i].item) {
+                        (Some(t), Item::Open(url)) if t.is_address() => self.open_address(t, url, self.mods.shift_key()),
+                        _ => self.run_palette(rows[i].clone(), self.mods.shift_key()),
+                    }
                 }
                 return;
             }
@@ -1057,6 +1060,17 @@ impl App {
                         }
                     }
                 }
+                // An address bar: the highlighted suggestion, else what was typed.
+                Some(NamedKey::Enter) if ob.target.is_address() => {
+                    let ob = self.omnibox.take().expect("address bar open");
+                    let url = match self.list_rows(&ob).into_iter().nth(ob.sel).map(|r| r.item) {
+                        Some(Item::Open(url)) => Some(url),
+                        _ => self.settings.resolve_url(&ob.text),
+                    };
+                    if let Some(url) = url {
+                        self.open_address(ob.target, &url, shift);
+                    }
+                }
                 Some(NamedKey::Enter) if ob.target.is_list() => {
                     let ob = self.omnibox.take().expect("palette open");
                     let rows = self.list_rows(&ob);
@@ -1078,28 +1092,6 @@ impl App {
                         self.choose_files(id, &ob.text);
                     } else if let Target::NameTrail(id) = ob.target {
                         self.name_trail(id, &ob.text);
-                    } else if let Some(url) = self.settings.resolve_url(&ob.text) {
-                        match ob.target {
-                            // Shift+Enter: beside the current card instead.
-                            _ if shift => self.open_beside_current(&url),
-                            Target::Beside => self.open_beside_current(&url),
-                            Target::Behind => match self.current().filter(|&id| self.scene.node(id).is_some()) {
-                                Some(src) => {
-                                    self.open_behind(src, &url);
-                                    self.toast("Opened beside · still here");
-                                }
-                                None => {
-                                    self.new_card_at_center(&url);
-                                }
-                            },
-                            Target::Focused if self.focused_page().is_some() => self.load_here(&url),
-                            _ => {
-                                // Typed an address: the new page is what you use next.
-                                if self.new_card_at_center(&url).is_some() {
-                                    self.give_keys(PageKeys::Page);
-                                }
-                            }
-                        }
                     }
                 }
                 Some(NamedKey::Backspace) => ob.backspace(),

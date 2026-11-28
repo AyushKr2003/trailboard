@@ -44,12 +44,21 @@ pub enum Target {
 }
 
 impl Target {
-    /// The field has a list of results under it (the palette, history, downloads or allowed sites).
+    /// The field has a list of results under it (the palette, history,
+    /// downloads, allowed sites, or an address bar's suggestions).
     pub fn is_list(&self) -> bool {
-        matches!(
-            self,
-            Target::Palette | Target::History | Target::Downloads | Target::AllowedSites | Target::Photo | Target::Messages
-        )
+        self.is_address()
+            || matches!(
+                self,
+                Target::Palette | Target::History | Target::Downloads | Target::AllowedSites | Target::Photo | Target::Messages
+            )
+    }
+
+    /// An address bar (Ctrl+L, Ctrl+T, `O`, `xo`): the text is an address
+    /// or a search, with suggestions from history under it
+    /// (`palette::address_rows`).
+    pub fn is_address(&self) -> bool {
+        matches!(self, Target::Focused | Target::NewCard | Target::Beside | Target::Behind)
     }
 }
 

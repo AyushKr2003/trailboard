@@ -1012,6 +1012,7 @@ impl App {
                     _ if command_empty.is_some() => command_empty.as_deref().unwrap_or_default(),
                     (Target::History, _, None) => "History is off. Turn it on in the settings.",
                     (Target::History, true, _) => "No pages in history yet",
+                    (t, _, _) if t.is_address() => "Type an address or a search",
                     (Target::Downloads, true, _) => "No downloads yet",
                     (Target::AllowedSites, true, _) => "Ads are blocked on every site",
                     (Target::Messages, true, _) => "No messages yet",

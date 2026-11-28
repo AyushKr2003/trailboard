@@ -461,6 +461,32 @@ impl App {
         }
     }
 
+    /// Opens `url` from an address bar (already closed) as its `target`
+    /// says: into the focused card, a new card, or beside the current one.
+    /// `beside` (Shift+Enter, Shift+click) puts it beside the current card.
+    pub(crate) fn open_address(&mut self, target: Target, url: &str, beside: bool) {
+        match target {
+            _ if beside => self.open_beside_current(url),
+            Target::Beside => self.open_beside_current(url),
+            Target::Behind => match self.current().filter(|&id| self.scene.node(id).is_some()) {
+                Some(src) => {
+                    self.open_behind(src, url);
+                    self.toast("Opened beside · still here");
+                }
+                None => {
+                    self.new_card_at_center(url);
+                }
+            },
+            Target::Focused if self.focused_page().is_some() => self.load_here(url),
+            _ => {
+                // Typed an address: the new page is what you use next.
+                if self.new_card_at_center(url).is_some() {
+                    self.give_keys(PageKeys::Page);
+                }
+            }
+        }
+    }
+
     /// Runs a palette row (the palette is already closed). `beside` (Shift+Enter
     /// or Shift+click) opens a page row beside the current card instead of
     /// in the middle of the view; other rows run as usual.

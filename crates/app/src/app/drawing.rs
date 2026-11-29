@@ -280,12 +280,18 @@ impl App {
                 }
                 None => n,
             };
-            let frame = self.to_screen_rect(n.frame());
+            // The whole card moved by under half a pixel so its page sits on
+            // whole pixels: rastered at the zoom (`page_scale_for`), it is
+            // then copied to the screen rather than resampled, sharper and
+            // far cheaper without a GPU.
+            let content = self.to_screen_rect(n.rect);
+            let snap = Vec2::new(content.x.round() - content.x, content.y.round() - content.y);
+            let content = content.translate(snap);
+            let frame = self.to_screen_rect(n.frame()).translate(snap);
             in_view |= frame.intersects(&screen);
             if !frame.inflate(64.0 * scale).intersects(&screen) {
                 continue;
             }
-            let content = self.to_screen_rect(n.rect);
             // Cards are sheets: the corner radius in use, scaled with the
             // zoom but kept visible when zoomed far out.
             let radius = th.card_corner(k, scale, frame.w, frame.h);

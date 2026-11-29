@@ -147,7 +147,8 @@ pub(crate) fn depths(layers: &[Layer]) -> Depths {
 
 /// Where in its texture to copy `hole` (screen px: x, y, w, h) from, when a
 /// page quad there would show its texels 1:1 and unchanged: its colour
-/// white and opaque, its rect at whole pixels, one texel a pixel, and the
+/// white and opaque, its rect at whole pixels, one texel a pixel (to a
+/// pixel and a half over the page), and the
 /// hole inside the texture's part of the rect (past it the shader repeats
 /// the left column). The shader samples each pixel's centre at a texel's
 /// centre then, so a copy gives the same pixels for a fraction of the cost
@@ -156,7 +157,10 @@ pub(crate) fn page_copy_from(shape: &Shape, color: [f32; 4], tex: (u32, u32), ho
     const EPS: f32 = 1e-3;
     let Shape::Page { rect, extent, .. } = *shape else { return None };
     let whole = |v: f32| (v - v.round()).abs() < EPS;
-    let one = |span: f32, ext: f32, texels: u32| ext > 0.0 && (span / ext - texels as f32).abs() < EPS * texels.max(1) as f32;
+    // Within a pixel and a half over the whole page: a card's CSS height
+    // is rounded, so its texture can be a pixel off its rect; copied, it
+    // shows its texels unscaled rather than stretched by a pixel in 900.
+    let one = |span: f32, ext: f32, texels: u32| ext > 0.0 && (span / ext - texels as f32).abs() < 1.5;
     if color != [1.0; 4] || !whole(rect.x) || !whole(rect.y) || !one(rect.w, extent[0], tex.0) || !one(rect.h, extent[1], tex.1) {
         return None;
     }
@@ -345,6 +349,8 @@ mod tests {
         let off = page(Rect::new(100.5, 50.0, 800.0, 600.0), [1.0, 1.0]);
         assert_eq!(page_copy_from(&off, [1.0; 4], (800, 600), [110, 60, 780, 580]), None);
         assert_eq!(page_copy_from(&at, [1.0; 4], (1600, 1200), [110, 60, 780, 580]), None, "a 2× texture");
+        assert_eq!(page_copy_from(&at, [1.0; 4], (801, 599), [110, 60, 780, 580]), Some([10, 10]), "a pixel off: rounding");
+        assert_eq!(page_copy_from(&at, [1.0; 4], (803, 600), [110, 60, 780, 580]), None, "three: scaled");
         // Painted smaller than its card (extent 1.25 wide): copied only
         // where the texture reaches, not where its left column repeats.
         let wide = page(Rect::new(100.0, 50.0, 1000.0, 600.0), [1.25, 1.0]);

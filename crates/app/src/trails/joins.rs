@@ -824,7 +824,7 @@ impl App {
     }
 
     /// The raster scale for pages once the camera rests: the zoom's
-    /// resolution in quarter steps (0.5–2), 1:1 in Solo.
+    /// resolution (0.25–2), 1:1 in Solo.
     pub(crate) fn settled_page_scale(&self) -> f32 {
         if self.read.is_some() {
             return Self::page_scale_for(1.0, self.scale());
@@ -841,9 +841,17 @@ impl App {
         Self::page_scale_for(zoom * scene::CARD_W / css.x, self.scale())
     }
 
-    /// The raster scale for camera `zoom` on a window of `scale`.
+    /// Chromium's smallest page zoom: a board zoomed out further shows pages
+    /// rastered at it, scaled down.
+    const MIN_PAGE_SCALE: f32 = 0.25;
+
+    /// The raster scale for camera `zoom` on a window of `scale`: exactly
+    /// the screen px a CSS px takes on a card of the default width, so its
+    /// page shows one texel a pixel and is copied to the screen, not
+    /// resampled (it was rounded to quarter steps; BUGS.md PB1/PB2). Each
+    /// new resting zoom re-rasters the live pages once.
     pub(crate) fn page_scale_for(zoom: f32, scale: f32) -> f32 {
-        ((zoom * scale) * 4.0).round().clamp(2.0, 8.0) / 4.0
+        (zoom * scale).clamp(Self::MIN_PAGE_SCALE, 2.0)
     }
 
     /// Keep at most `max_live` live browsers. Sleeping cards on screen wake only
@@ -895,5 +903,20 @@ impl App {
                 None => self.used.remove(&id),
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::App;
+
+    #[test]
+    fn pages_raster_at_the_zoom_itself() {
+        // Exactly the screen px a CSS px takes, so a page is copied 1:1.
+        assert_eq!(App::page_scale_for(0.471, 1.0), 0.471);
+        assert_eq!(App::page_scale_for(1.0, 1.25), 1.25);
+        // Within Chromium's page zoom, and no sharper than 2× when zoomed in.
+        assert_eq!(App::page_scale_for(0.1, 1.0), 0.25);
+        assert_eq!(App::page_scale_for(3.0, 1.0), 2.0);
     }
 }

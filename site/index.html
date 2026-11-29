@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trailboard: browse on a board, not in tabs</title>
+<meta name="description" content="Trailboard is a web browser for Linux. Pages are live cards on an infinite canvas, and every link opens beside the page it came from.">
+<meta name="theme-color" content="#161826">
+<meta property="og:title" content="Trailboard">
+<meta property="og:description" content="Browse on a board, not in tabs. A web browser for Linux where every link opens beside the page it came from.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://ayushkr2003.github.io/trailboard/assets/board.png">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/funnel-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script>
+  // The board (camera, motion) only with JS and without reduced motion;
+  // otherwise the page is a plain column.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('board');
+</script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#install">Skip to install</a>
+
+<header class="hud">
+  <button class="hud-panel" type="button" aria-expanded="false" aria-controls="trail" title="This page's trail (Ctrl+K)">
+    <svg class="hud-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+    <span class="hud-name">Trailboard</span>
+    <span class="hud-step" aria-live="polite"></span>
+  </button>
+  <nav class="hud-links" aria-label="Site">
+    <a href="https://github.com/AyushKr2003/trailboard">Source</a>
+    <a class="hud-install" href="#install">Install</a>
+  </nav>
+</header>
+
+<aside class="trail" id="trail" aria-label="This page's trail" hidden>
+  <p class="trail-head">This page is one trail. Pick a card to go there.</p>
+  <label class="trail-find"><span class="vh">Find a card</span><input type="search" placeholder="Find a card" autocomplete="off" spellcheck="false"></label>
+  <ol class="trail-list"></ol>
+  <p class="trail-foot"><span class="kbd">j</span> <span class="kbd">k</span> next and previous card, <span class="kbd">Ctrl</span><span class="kbd">K</span> this list</p>
+</aside>
+
+<main class="stage">
+  <div class="world" id="world">
+    <svg class="links" aria-hidden="true"></svg>
+
+    <section class="card hero" data-id="hero" data-rect="200 230 1000" aria-labelledby="h-hero">
+      <img class="hero-mark" src="assets/icon.svg" alt="" width="96" height="96">
+      <h1 id="h-hero" class="hero-title"><span>Browse</span> <span>on</span> <span>a</span> <span>board,</span> <span>not</span> <span>in</span> <span>tabs.</span></h1>
+      <p class="hero-sub">Trailboard is a web browser for Linux. Pages are live cards on an infinite canvas, and every link opens beside the page it came from.</p>
+      <p class="hero-act">
+        <a class="btn btn-main" href="#install">Install for Linux</a>
+        <a class="btn" href="https://github.com/AyushKr2003/trailboard">Read the source</a>
+      </p>
+      <p class="hero-hint" aria-hidden="true"><span class="hint-line"></span>Scroll to follow the trail</p>
+    </section>
+
+    <section class="card note" data-id="n-follow" data-ch="1" data-rect="1310 790 600" aria-labelledby="h-follow">
+      <h2 id="h-follow">Click a link. It opens beside its page.</h2>
+      <p>The new page lands next to the one it came from, joined by a line. Nothing replaces anything, so the way you came stays on the board.</p>
+    </section>
+
+    <section class="card note" data-id="n-branch" data-ch="2" data-rect="2030 790 600" aria-labelledby="h-branch">
+      <h2 id="h-branch">Every rabbit hole leaves a trail.</h2>
+      <p>Branch as often as you like. Each page remembers where it came from, so you can always walk back to the one that started it, today or next week.</p>
+    </section>
+
+    <section class="card note" data-id="n-tidy" data-ch="4" data-rect="4220 1500 600" aria-labelledby="h-tidy">
+      <h2 id="h-tidy">Press <span class="kbd" data-key="T">T</span> and the mess sorts itself.</h2>
+      <p>Tidy lays the board out by trail, with no card on top of another. Drag things wherever you like afterwards; it won't fight you.</p>
+    </section>
+
+    <section class="card note" data-id="n-fold" data-ch="5" data-rect="4220 2640 600" aria-labelledby="h-fold">
+      <h2 id="h-fold">Fold the trails you're done with.</h2>
+      <p><span class="kbd" data-key="S">S</span> folds a trail into a stack that takes the space of one card. Click its count to spread it out again.</p>
+    </section>
+
+    <section class="card note" data-id="n-keys" data-ch="6" data-rect="6800 2420 600" aria-labelledby="h-keys">
+      <h2 id="h-keys">Your hands can stay on the keys.</h2>
+      <p class="keyrow"><span class="kbd" data-key="h">h</span><span class="kbd" data-key="j">j</span><span class="kbd" data-key="k">k</span><span class="kbd" data-key="l">l</span> move between cards. <span class="kbd" data-key="f">f</span> puts a letter on every link. <span class="kbd">Enter</span> types into the page, <span class="kbd">Esc</span> comes back to the board.</p>
+      <p>Every action also has a pointer route, so no key is required.</p>
+    </section>
+
+    <section class="card note" data-id="n-find" data-ch="7" data-rect="6800 3330 600" aria-labelledby="h-find">
+      <h2 id="h-find"><span class="kbd" data-key="ctrl">Ctrl</span><span class="kbd" data-key="K">K</span> finds anything.</h2>
+      <p>A card on the board, a page you closed last week by any word that was on it, a command, or another space.</p>
+    </section>
+
+    <div class="card palette" data-id="palette" data-ch="7" data-rect="7520 3290 680 470" aria-hidden="true">
+      <div class="pal-field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span class="pal-q"></span><span class="pal-caret"></span></div>
+      <ul class="pal-rows"></ul>
+      <div class="pal-foot"><span><span class="kbd">Enter</span> open</span><span><span class="kbd">Shift</span><span class="kbd">Enter</span> beside</span></div>
+    </div>
+
+    <section class="card note" data-id="n-private" data-ch="8" data-rect="8640 3330 600" aria-labelledby="h-private">
+      <h2 id="h-private">Private without trying.</h2>
+      <p>Ads, trackers and cookie banners are blocked with uBlock Origin's filter lists. There's no account, no sync and no telemetry.</p>
+      <p>Your boards, history and profile live in <code>~/.local/share/trailboard</code> and nowhere else.</p>
+    </section>
+
+    <article class="card page shop" data-id="shop" data-ch="8" data-rect="9360 3240 600 600" aria-hidden="true">
+      <div class="lbl"><span class="lbl-in"><i class="fav" style="--c:var(--orange)"></i><span>Field notes: a long read</span><b class="blocked">0 blocked</b></span></div>
+      <div class="sheet">
+        <div class="pg-nav"><i></i><i></i><i></i></div>
+        <div class="ad ad-top"><span>Ad</span></div>
+        <h3 class="pg-h">Notes from the long walk</h3>
+        <div class="pg-lines"><i></i><i></i><i style="--w:82%"></i></div>
+        <div class="ad ad-mid"><span>Sponsored</span></div>
+        <div class="pg-lines"><i></i><i style="--w:90%"></i><i></i><i style="--w:64%"></i></div>
+        <figure class="pic" style="--c:var(--green);height:9em"></figure>
+        <div class="pg-lines"><i></i><i style="--w:76%"></i><i></i><i style="--w:88%"></i><i></i><i style="--w:58%"></i></div>
+        <div class="cookie"><p>We value your privacy</p><span class="cb">Accept all</span><span class="cb cb2">Manage</span></div>
+      </div>
+    </article>
+
+    <section class="card note" data-id="n-desk" data-ch="9" data-rect="8640 4300 600" aria-labelledby="h-desk">
+      <h2 id="h-desk">It looks like your desktop.</h2>
+      <p>On Omarchy, Trailboard follows your theme and Hyprland's window rounding, live. Change either and the board changes with it.</p>
+      <ul class="themes" aria-label="Themes shown">
+        <li data-t="0">Tokyo Night</li><li data-t="1">Gruvbox</li><li data-t="2">Nord</li><li data-t="3">Rosé Pine Dawn</li>
+      </ul>
+    </section>
+
+    <section class="card install" id="install" data-id="install" data-ch="11" data-rect="10600 4240 820" aria-labelledby="h-install">
+      <h2 id="h-install">Start a trail.</h2>
+      <p>Any Linux distribution on x86_64 with glibc 2.35 or newer: Ubuntu 22.04+, Debian 12+, Fedora, Arch, openSUSE. Nothing to compile, no root.</p>
+      <div class="cmd">
+        <code id="cmd">curl -fsSL https://github.com/AyushKr2003/trailboard/releases/latest/download/install.sh | bash</code>
+        <button class="btn btn-main copy" type="button" data-copy="cmd">Copy</button>
+      </div>
+      <p class="small">It installs to <code>~/.local/opt/trailboard</code> with a launcher entry and the media engine for H.264 and AAC video. Run it again to update.</p>
+      <ul class="more">
+        <li><a href="https://github.com/AyushKr2003/trailboard/releases/latest">Download the archive</a></li>
+        <li><a href="https://github.com/AyushKr2003/trailboard#install">Arch package</a></li>
+        <li><a href="https://github.com/AyushKr2003/trailboard/blob/master/docs/GUIDE.md">Read the guide</a></li>
+        <li><a href="https://github.com/AyushKr2003/trailboard">Source on GitHub</a></li>
+      </ul>
+      <p class="fine">Free and open source under the Apache 2.0 licence.</p>
+    </section>
+  </div>
+</main>
+
+<p class="caption" aria-live="polite"></p>
+<canvas class="minimap" width="220" height="140" aria-label="Map of the board: click to go there"></canvas>
+<div class="scroller" aria-hidden="true"></div>
+</body>
+</html>

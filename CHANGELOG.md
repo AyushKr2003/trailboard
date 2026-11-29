@@ -138,7 +138,7 @@ log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   which read as a quick zoom out and in; it now keeps its Solo frame until
   it is back in place.
 - **Solo opens and closes faster**: the card grows into the window, and
-  back, in 120 ms instead of 200.
+  back, in 160 ms instead of 200.
 - Docs: `docs/BUGS.md` now holds the researched next steps for each gap
   (a 1:1 page drawn as a copy, overdraw cuts, a memory breakdown, the
   `cef` crate's dmabuf import).

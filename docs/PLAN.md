@@ -1557,7 +1557,37 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2026-11-29, **prebuilt releases** (M9), owner: "release
+**Last session:** 2026-11-29 (after the release work, in parallel with
+it), **PB4, memory** (BUGS.md), owner: "work on the bugs.md file … I am
+using this pc so maybe headless", "go with PB4", "try all test in sway".
+Branch `perf-memory` (pushed, `origin/master` merged in, not merged to
+`master`). Broke the main process down (`TRAILBOARD_PERF`'s new `mem:`
+line: `smaps` by kind, `mallinfo2`, spare textures; GPU memory from DRM
+`fdinfo`), locally in a headless sway and on CI, against Chromium in the
+same sway. Four cuts: **wgpu memory in 4–16 MB blocks** (`renderer::MEMORY`;
+the default kept 128–256 MB blocks: on the iGPU, two cards, GPU memory
+263 → 94 MB, Chromium's GPU process 122), **Vulkan first, GL as fallback**
+(−11 MB of GL drivers), **`malloc_trim` after 5 s quiet** (`system::trim`,
+−13 MB locally, −23 to −27 on CI), **canvas and depth buffer dropped at
+the same moment** (`Renderer::release_spare`). CI (run 46283906496, cut
+short by the release push, 1–2 runs a case): idle 555 vs Chrome 465 (main
+265, was 308–319), still 648 vs 553, pan 144 % at 63 fps, video as before.
+Decided: `MALLOC_ARENA_MAX` not kept (1–3 MB); NVIDIA's Vulkan driver
+(26 MB on this hybrid laptop) stays loaded (owner: "leave it").
+Verified: tests (new `trims_once_after_a_quiet_spell`,
+`groups_mappings_by_what_they_hold`), clippy, headless-sway runs (idle
+screenshot the same as before but the clock; a pan after the release
+draws whole and right; no trim during 40 s of video; pan fps and render
+time unchanged; `WGPU_BACKEND=gl` still picks GL). Not checked: a full
+three-run CI comparison (the bench's concurrency group cancels a run when
+`master` is pushed); a long real session's memory over hours.
+Note: `git stash` left `cargo build`'s debug artifacts stale once (a
+signature error in code that was right); `touch` the files and rebuild.
+**Next up:** the release session's (below: watch the first Release
+run); the owner merges `perf-memory`; then a full bench of `master`; then PB4's next items (the shown card's `PaintFrame` copy with
+PB1 (3)/(4), the swapchain's frame latency) or dmabuf (PB1 (4)).
+
+**Session before:** 2026-11-29, **prebuilt releases** (M9), owner: "release
 a build from master so it can be installed for all directly … make a
 release channel where I push in that branch it will build the release and
 release it … x86_64 only for now". Done on `release-ci` (from `master`):

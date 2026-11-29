@@ -7,7 +7,8 @@ first is the biggest gap. Move an entry into its milestone in
 
 **Research:** 2026-11-27, against the code at `3053e6f`; each PB's
 "Next to try" is in the order to take it up. Suggested order across
-them: PB1 (1–2), PB2 (1–3), PB4 (1–3), then dmabuf. (PB2 (1–3) and
+them: PB1 (1–2), PB2 (1–3), PB4 (1–3), then dmabuf. (PB4's breakdown
+and four cuts done 2026-11-29 on `perf-memory`.) (PB2 (1–3) and
 the exact-scale raster done 2026-11-29 on `perf-pan`; see PB1 and PB2.) (PB3, idle, was
 fixed on `perf-idle`: idle 0.9 % vs Chrome's 0.6 %, still 0.2 % vs 0.3 %,
 run 46026446381; the story is in PLAN.md's Handoff.)
@@ -283,7 +284,7 @@ goal (≤ 175 %) is met or within a point, depending on the runner.
 **Goal.** No reference browser has a board, so compare with ourselves:
 halve it (≤ 175 %), keeping the motion smooth in the screenshots.
 
-## PB4. About 150 MB more memory than Chrome 🟡
+## PB4. About 150 MB more memory than Chrome 🟡 (now ~90 on CI, and 170 MB of GPU memory less on an iGPU)
 
 **Seen.**
 
@@ -296,70 +297,81 @@ Our renderers are no heavier than Chrome's (idle: 2 renderers, 112 MB;
 Chrome: 3, 105 MB). The gap is the `trailboard` process, ~300 MB, about
 80 MB more than Chrome's browser and GPU processes together.
 
-**Cause (to find).** What lives in the main process: CEF's browser side;
-wgpu and, **on CI, llvmpipe itself** (software Vulkan runs in our process, so
-its framebuffers and shader caches count here, where Chrome's sit in its
-gpu-process); page textures (one 8 MB texture per 1080p card, plus the CEF
-copy); fonts and glyph atlases; the board.
+**How it is measured now.** `TRAILBOARD_PERF` logs a `mem:` line every
+10 s (`dev::memstat::breakdown`): the main process's `smaps` summed by
+what each mapping holds (cef, gpu drivers, heap, anon, shared memory,
+our binary, the rest with its largest names), glibc's `mallinfo2`, and
+the renderer's spare textures. CI keeps it in the `shots-*` logs.
+Locally (owner's iGPU, a headless sway at 1920×1080) GPU memory is
+not in Pss: read it from `/proc/PID/fdinfo` (`drm-total-system0`).
 
-**Broken down locally** (2026-11-29, branch `perf-memory`, the owner's
-iGPU in a headless sway at 1920×1080, release build, idle = the start
-page, still = the six bench pages). `TRAILBOARD_PERF` now logs a `mem:`
-line every 10 s (`dev::memstat::breakdown`: the main process's `smaps`
-summed by what each mapping holds, and glibc's `mallinfo2`), so a CI
-run's logs give the llvmpipe figures too. Idle, main process 247 MB:
+**Where it was** (2026-11-29, branch `perf-memory`). Idle, main process:
 
-| Part | MB | What |
-|---|---|---|
-| libcef.so | 83 | its code and data pages (Chrome's browser maps its binary for 73) |
-| malloc's main heap | 41–45 | CEF's browser side and ours: 41 in use, **~20 freed but kept** |
-| other anonymous | 37 | thread arenas (two of 9.6 and 8.8, the same at 1280×720), the shown card's `PaintFrame` (7.6) |
-| GPU drivers | 37 | Intel Vulkan 10; **NVIDIA's Vulkan driver 26** (this laptop has a GTX 1650 too); before the fix also Mesa GL, LLVM, NVIDIA EGL (11) |
-| trailboard | 15 | our binary |
-| the rest | 18 | GTK, NSS, SQLite, fonts (mapped, not read in), stacks |
+| Part | Local iGPU | CI llvmpipe | What |
+|---|---|---|---|
+| libcef.so | 83 | 84 | its pages (Chrome's browser maps its binary for 73) |
+| malloc heap | 41–45 | 64–74 | CEF's browser side and ours; ~20 MB freed but kept; on CI also llvmpipe's state (~38 MB more in use) |
+| other anonymous | 37 | 15–20 | thread arenas, the shown card's `PaintFrame` (7.6) |
+| shared memory | 1 | **64–69** | llvmpipe's device memory (`memfd:allocation`): wgpu's blocks |
+| GPU driver code | 37 | 45 | here Intel 10 + **NVIDIA 26** (hybrid laptop); before Vulkan-first also GL, LLVM, NVIDIA EGL (11) |
+| trailboard | 15 | 11 | our binary |
+| the rest | 18 | 17 | GTK, NSS, SQLite, mapped fonts, stacks |
 
-Chromium in the same sway: browser 132 + GPU process 88 = 220 MB, so
-on a GPU our main process (~230 after the cuts) is about Chrome's
-browser + GPU process; the rest of our ~555 MB is CEF's own GPU process
-(~100, 20 of it the off-screen paint buffers) and renderers, as in
-Chrome (419 MB in all). Chrome's browser uses PartitionAlloc (35 MB);
-CEF's browser side uses glibc's malloc, which keeps what it frees.
-Only the shown card holds a `PaintFrame` copy (`script mem`: 1 frame of
-6 live cards), so (4)'s "drop the CPU copy" is worth 8 MB a shown card,
-not per card. Page textures, the canvas, the depth buffer and the
-swapchain live in GPU memory here; on CI (llvmpipe) they are ordinary
-memory in our process, ~8 MB each at 1080p, which is likely most of the
-CI gap.
+And outside Pss, on the iGPU: **263 MB of GPU memory** (system RAM on
+an integrated GPU) in our process with two cards, against 122 MB in
+Chromium's whole GPU process; CEF's own GPU process holds 91 more.
+wgpu's default memory hint (`Performance`) sub-allocates from 128–256
+MB blocks and keeps them; with llvmpipe the touched part of a block is
+the `memfd:allocation` above. Only the shown card keeps a `PaintFrame`
+copy (`script mem`: 1 frame of 6 live cards).
 
 **Done (branch `perf-memory`).**
-1. **Vulkan first, GL only as a fallback** (`Renderer::new`): an
-   instance with both backends loaded every GL driver as well (EGL,
-   Mesa's GL with LLVM, NVIDIA's EGL), unused once Vulkan is picked.
-   −11 MB at idle here; `WGPU_BACKEND` still overrides.
-2. **`malloc_trim` once the app settles** (`system::trim`): after 5 s
+1. **wgpu memory in 4–16 MB blocks** (`renderer::MEMORY`, a
+   `MemoryHints::Manual`); a 1080p page texture (8 MB) gets memory of its
+   own and frees it with the texture. iGPU, two cards: GPU memory
+   **263 → 94 MB** (`MemoryUsage`, 8–64 MB blocks: 123; 4–8 MB: 83).
+   CI: llvmpipe's memory 68 → 37 MB. Pan unchanged (local 61 fps,
+   0.7–0.9 ms a frame vs 0.8–1.1; CI 144 %, 63 fps, 6.8 ms).
+2. **Vulkan first, GL only as a fallback** (`Renderer::new`): an
+   instance with both loaded every GL driver too, unused once Vulkan is
+   picked. −11 MB locally; `WGPU_BACKEND` still overrides.
+3. **`malloc_trim` once the app settles** (`system::trim`): after 5 s
    with no activity (`web::activity()`), once per quiet spell, never
-   while a video plays or a page paints. 0–1 ms; **−13 MB** in both
-   cases (idle 231 → 218, still 220 → 206), and it stays down.
-   `MALLOC_ARENA_MAX=2` was tried and saved 1–3 MB: not kept.
+   while a video plays or a page paints (checked: none in 40 s of
+   video). 0–1 ms; −13 MB locally, −23 to −27 MB on CI.
+   `MALLOC_ARENA_MAX=2` saved 1–3 MB: not kept.
+4. **The canvas and depth buffer dropped at the same moment**
+   (`Renderer::release_spare`, 16 MB at 1080p; the next frame makes them
+   and is drawn whole). Alone it freed nothing on CI (wgpu kept the
+   block); with (1) the memory goes back.
+
+**Measured** (CI run 46283906496, cut short by a push to `master`, so 1–2
+runs a case): idle **555 MB vs Chrome's 465** (main 265, was 308–319 on
+`master`, run 46279615577), still **648 vs 553** (main 254, was
+297–310); video-h264 644 vs 543, CPU 125 % vs 35 % (as before). The
+gap is ~90 MB, was ~135.
+
+**What is left, and why.** On CI, most of the remaining gap is the
+software GPU driver in our process: its code (45 MB), its state in our
+heap (~38 MB) and what our frames use (37 MB); Chrome keeps its own in
+its GPU process, which is also in its total, so only part of this is
+extra. Locally (a real GPU) our main process is ~200 MB against Chrome's
+browser 108–132, the difference being a second GPU client (driver code
+37 MB, 26 of it NVIDIA's) and our binary.
 
 **Next to try.**
-1. **Break it down on CI** (needs a pushed branch): the `mem:` lines in
-   the idle and still logs (`shots-*` artifacts) give the llvmpipe
-   share; compare `master` with `perf-memory` in the same job type. At the end of the idle case, `run.py` saves
-   the main process's `smaps` and sums Pss by mapping: libcef, the Vulkan
-   driver (llvmpipe, CI only), `[heap]` and anonymous maps, textures.
-2. **Suspects, from the code.** The canvas (8 MB) and 2–3 swapchain
-   images (8 MB each); per card the texture plus our CPU copy of its
-   pixels (8 + 8 MB); wgpu's staging for `write_texture`; the glyph
-   atlas; on CI, llvmpipe's per-thread tile buffers and JIT code (which
-   Chrome keeps in its GPU process).
-3. **NVIDIA's Vulkan driver on hybrid laptops** (26 MB here, unused when
-   the Intel GPU draws): the Vulkan loader loads every installed driver.
-   Only an environment filter (`VK_LOADER_DRIVERS_SELECT`) set before
-   the instance avoids it, and that would hide the NVIDIA GPU from
-   anyone who wants it. Owner (2026-11-29): leave it.
-4. **Then cut:** drop the CPU copy once uploaded (PB1 (3) or (4) does
-   it), free the canvas after a long idle.
+1. **A full CI run** of `perf-memory` against `master` (all six cases,
+   three runs) once no push to `master` is running: the bench's
+   concurrency group cancels one with the other.
+2. **NVIDIA's Vulkan driver on hybrid laptops** (26 MB): the Vulkan
+   loader loads every installed driver; only `VK_LOADER_DRIVERS_SELECT`
+   before the instance avoids it, which would hide the NVIDIA GPU.
+   Owner (2026-11-29): leave it.
+3. **The `PaintFrame` copy** of the shown card (8 MB at 1080p): goes
+   with PB1 (3) or (4).
+4. **Swapchain images**: 32 MB of the iGPU's 94 (4 × 1080p);
+   `desired_maximum_frame_latency` 2 → 1 would drop one or two, at a
+   cost in latency to measure.
 
 **Goal.** Within 50 MB of Chrome's idle, or know which part we can't cut.
 

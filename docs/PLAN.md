@@ -967,9 +967,9 @@ loaded by Trailboard and Ref A in every case.
   60 fps and scrolling by keys). E2e: the full set of existing `run*.sh`
   scripts still pass, since they lean on timing.
 - 🟡 3. **Where the main process's memory goes.** (Locally done on
-  `perf-memory`, the table in BUGS.md PB4: `TRAILBOARD_PERF`'s `mem:`
-  line; no heaptrack on this machine. CI's llvmpipe share still to
-  read.) Measure, don't guess:
+  `perf-memory`, local and CI, the table in BUGS.md PB4:
+  `TRAILBOARD_PERF`'s `mem:` line, GPU memory from DRM `fdinfo`; no
+  heaptrack on this machine.) Measure, don't guess:
   `heaptrack` (or `DHAT` through a feature) on a still run, plus a count
   of page textures × sizes, `PaintFrame` buffers, thumbnail and icon
   caches, `page-text.db`'s SQLite cache, the adblock engine and the font
@@ -986,7 +986,9 @@ loaded by Trailboard and Ref A in every case.
   - Caches given a size cap (thumbnails decoded on demand, SQLite
     `cache_size`), the filter engine built once and shared.
   - ✅ The allocator: `malloc_trim` once the app settles (−13 MB,
-    `system::trim`); also Vulkan-first (−11 MB of unused GL drivers).
+    `system::trim`); also Vulkan-first (−11 MB of unused GL drivers),
+    wgpu memory in 4–16 MB blocks (GPU memory 263 → 94 MB on the iGPU),
+    the canvas and depth buffer dropped when quiet.
 - ⬜ 5. **Renderers and sleeping cards.** Check by `/proc` that a sleeping
   card's renderer exits (and its frames' renderers); log why processes
   vary between runs (spare renderer, per-site frames, utility processes).

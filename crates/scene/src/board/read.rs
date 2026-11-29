@@ -43,7 +43,7 @@ pub fn card_css(card: Vec2, read_w: i32) -> Vec2 {
 }
 
 /// How long the card takes to grow into Solo, or shrink back (ms).
-pub const MORPH_MS: u64 = 200;
+pub const MORPH_MS: u64 = 120;
 
 /// One frame of the move between a card on the board and Solo.
 #[derive(Debug, Clone, Copy, PartialEq)]

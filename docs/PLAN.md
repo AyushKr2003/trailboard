@@ -1594,6 +1594,8 @@ leaving Solo keeps its Solo frame until it is in place (`draw`'s upload
 loop holds it). Entering still grows from the board raster for the few
 frames before Chromium repaints; offered the 0.5 floor back (costs the CI
 pan win), owner: "leave it", so the floor stays 0.25.
+Then, owner: "make the animation fast solo toggle": `read::MORPH_MS`
+200 → 120 ms (scripted toggle checked: Solo in and out, scales right).
 **Next up:** the owner merges `perf-pan`; then PB4's memory breakdown,
 or dmabuf (PB1 (4)) for GPU users.
 

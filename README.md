@@ -91,18 +91,22 @@ Each trail as a tree. Walk it with `j`/`k`, pin it, rename it.
 
 ## Install
 
-**Arch / Omarchy**: builds from source, fetches its own Chromium engine (with H.264, AAC and HEVC video, see below), adds a launcher entry.
+**Any Linux distro** (x86_64, glibc 2.35 or newer: Ubuntu 22.04+, Debian 12+, Fedora, Arch, openSUSE…). Prebuilt, no root, nothing to compile:
+
+```sh
+curl -fsSL https://github.com/AyushKr2003/trailboard/releases/latest/download/install.sh | bash
+```
+
+It installs the [latest release](https://github.com/AyushKr2003/trailboard/releases/latest) to `~/.local/opt/trailboard`, with a `trailboard` command in `~/.local/bin` and a launcher entry, and fetches the media engine (H.264, AAC and HEVC video, see below). Run it again to update. Options go after `bash -s --`: `--standard` keeps the standard engine, `--version 0.3.0` picks a release, `--uninstall` removes the app (your boards stay). Or download `trailboard-VERSION-x86_64.tar.xz` from the release, unpack it and run `./install.sh`, or `./trailboard` in that folder without installing.
+
+**Arch / Omarchy, as a package**: builds from source, fetches the same media engine, installs to `/usr`.
 
 ```sh
 git clone https://github.com/AyushKr2003/trailboard && cd trailboard/packaging/arch
 makepkg -si                         # TRAILBOARD_CODECS=0 makepkg -si for the standard engine
 ```
 
-**Any other distro**: build a portable archive (~150 MB), unpack it anywhere, run `./trailboard`.
-
-```sh
-./scripts/install-cef.sh && ./scripts/bundle.sh
-```
+**Your own archive**: `./scripts/install-cef.sh && ./scripts/bundle.sh` builds `target/bundle/trailboard-VERSION-x86_64.tar.xz` from the checkout.
 
 <details>
 <summary><b>Run from source</b> (for development)</summary>
@@ -139,11 +143,11 @@ CEF's standard download can't play H.264 or AAC, the formats most video outside
 YouTube uses (Twitch, X, Reddit, plain `.mp4` links), because they are
 patent-licensed. Two engines are on offer:
 
-| | Standard | Media (`--codecs`, Arch package default) |
+| | Standard | Media (`--codecs`; the installer's and Arch package's default) |
 |---|---|---|
 | Source | CEF's own download | The same CEF version built by this repo with the codecs on ([release](https://github.com/AyushKr2003/trailboard/releases/tag/cef-156.0.26-media)) |
 | Plays | VP9, AV1, Opus, MP3 | Those, plus H.264, AAC and HEVC (HEVC through the GPU, VA-API) |
-| Use | Anything, including redistribution | Your own machine; `scripts/bundle.sh` won't package it |
+| Use | Anything, including redistribution (the release archive carries it) | Your own machine: fetched there by `install.sh` or the package, never shipped inside an archive |
 
 Both are pinned and checked by SHA-256. DRM video (Widevine: Netflix-style
 sites) plays in neither yet.
@@ -173,6 +177,30 @@ a chain of up to eight jobs, each resuming from the last one's checkpoint.
   for one you built (checked against the `.sha256` beside it). For a new
   CEF version, update the pins in `scripts/install-cef.sh` and
   `packaging/arch/PKGBUILD` with the `cef` crate.
+
+</details>
+
+<details>
+<summary><b>Making a release</b></summary>
+
+`.github/workflows/release.yml` builds and publishes releases; pushing to
+the `release` branch starts it.
+
+1. On `master`: bump `version` in `Cargo.toml` and `pkgver` in
+   `packaging/arch/PKGBUILD`, and turn `CHANGELOG.md`'s `[Unreleased]`
+   into `## [VERSION] - DATE` (with a new empty `[Unreleased]` above). The
+   release notes are that section.
+2. `git push origin master:release`.
+
+The workflow builds on Ubuntu 22.04 (so the binary needs only glibc 2.35)
+with the standard engine, runs clippy and the tests, packs the archive,
+installs it with `install.sh` and loads a page under Xvfb, checks that it
+starts on Debian, Ubuntu, Fedora, Arch and openSUSE, and then publishes
+release `vVERSION` with `trailboard-VERSION-x86_64.tar.xz`, a fixed-name
+copy (`trailboard-x86_64.tar.xz`, for `releases/latest/download/`),
+`install.sh` and SHA-256 files. A version that is already released is
+refused. *Actions → Release → Run workflow* is a dry run (the archive stays
+a run artifact) unless *publish* is ticked.
 
 </details>
 
@@ -210,7 +238,8 @@ misses them. For each new CEF release that the `cef` crate supports:
    in; it loads from the next start).
 8. **Smoke test** a real site: a YouTube video with sound, `,,` to pause,
    `,f` full window.
-9. Note the new engine in `CHANGELOG.md`.
+9. Note the new engine in `CHANGELOG.md`, and make a release (above) so
+   installed copies get it.
 
 </details>
 

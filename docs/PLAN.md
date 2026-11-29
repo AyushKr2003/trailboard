@@ -58,7 +58,7 @@ app (trailboard)  winit window · input · omnibox · chrome UI · main loop
 | ✅ | M6 Chrome UI | Sidebar, Ctrl+K palette, find, page zoom, keyboard-driven board, link hints, shortcut sheet, Omarchy look, settings, start page, downloads |
 | ✅ | M7 History and search | `page-text.db` (FTS5), thumbnails, history view, private spaces, recently closed |
 | ✅ | M8 Privacy | Adblock lists, cosmetic filtering, cookie-banner reject, YouTube ads, per-site toggle, browsing settings |
-| ✅ | M9 Packaging | Bundle script, `--version`, crash reports, PKGBUILD, Chromium sandbox, first-run welcome |
+| ✅ | M9 Packaging | Bundle script, `--version`, crash reports, PKGBUILD, Chromium sandbox, first-run welcome, prebuilt releases (`release` branch → GitHub release, `install.sh`) |
 | ⬜ | M10 Optional extras | See §8; most items on hold |
 | ✅ | M11 Premium look | Corners setting, cards as sheets, board backgrounds, sidebar, command bar, motion, empty board, review pass |
 | ✅ | M12 Keyboard first | Vim-like modes, page keys, scroll sections, command line, cards as tabs, search keywords, jumps/marks/saved pages, user key file, settings and site toggles, navigation extras, caret/visual mode, dialogs and fields, find back, `:messages`, the mode shown by ring and window title |
@@ -1553,7 +1553,38 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2026-11-29 (fifty-eighth): **PB2, panning's
+**Last session:** 2026-11-29, **prebuilt releases** (M9), owner: "release
+a build from master so it can be installed for all directly … make a
+release channel where I push in that branch it will build the release and
+release it … x86_64 only for now". Done on `release-ci` (from `master`):
+`.github/workflows/release.yml` runs on a push to `release` (or by hand as
+a dry run): Ubuntu 22.04 (glibc 2.35 floor), standard CEF, clippy + tests,
+`bundle.sh`, then `install.sh` + a page load under Xvfb, then
+`install.sh --standard` + `--version` on Debian 12, Ubuntu 22.04/24.04,
+Fedora, Arch and openSUSE containers (each distro's chromium package, or
+the Debian list, for the libraries), then release `v<version>` with the
+versioned and fixed-name `.tar.xz`, `install.sh` and `.sha256` files.
+`packaging/portable/install.sh` installs per user to
+`~/.local/opt/trailboard` (`~/.local/bin` link, launcher entry with an
+absolute `Exec=`, icons), fetches the media engine by running the bundled
+`scripts/install-cef.sh --codecs` into a temp dir (so the codecs engine is
+never shipped, as decided in M13), checks the app starts and lists missing
+libraries if not, swaps old → new; `--standard`, `--version V`,
+`--uninstall`, and a `curl | bash` mode. Archive now `.tar.xz` (Debian has
+no zstd by default) and carries the licence. Both scripts' "Trailboard is
+running" checks now look only at a copy using that folder (they refused
+while any Trailboard ran). 0.3.0 is the first release (CHANGELOG section
+cut). Verified locally in a throwaway `HOME`: install, update,
+uninstall, the media swap (`--version` says media build, `archive.json`
+from the pinned release). Not verified locally: the workflow itself (its
+first run is the check), the `curl | bash` path (needs a release).
+**Next up:** watch the first Release run and fix what the distro matrix
+finds; then the owner's pick (`perf-pan`/`perf-memory` merges, PB2, PB4).
+Release steps are in the README (*Making a release*).
+
+Earlier the same day:
+
+**Session:** 2026-11-29 (fifty-eighth): **PB2, panning's
 overdraw** (BUGS.md), owner: "work on the bugs.md file … I am using this
 pc so maybe headless", then "go". Branch `perf-pan` (pushed, not
 merged). A throwaway commit left one draw group out every 4 s of the CI

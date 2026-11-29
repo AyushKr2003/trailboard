@@ -4,13 +4,28 @@ All notable changes to Trailboard. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/) once it has releases.
 
-Until the first release this is a summary by area. The full entry-by-entry
-log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
+Up to 0.3.0, the first release, this is a summary by area. The full
+entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
 ### Added
 
+- **Prebuilt releases for any x86_64 Linux.** Pushing to the `release`
+  branch builds Trailboard on GitHub Actions (Ubuntu 22.04, so glibc 2.35
+  or newer: Ubuntu 22.04+, Debian 12+, Fedora, Arch, openSUSE…), tests it,
+  installs it and loads a page headless, checks it starts on six distros
+  and publishes a GitHub release with the archive (`.tar.xz`, which every
+  distro can unpack), `install.sh` and checksums. `curl -fsSL
+  …/releases/latest/download/install.sh | bash` installs it without root
+  to `~/.local/opt/trailboard`, with a `trailboard` command and a launcher
+  entry, and fetches the media engine onto the machine (`--standard`
+  keeps the standard one); run it again to update, `--uninstall` removes
+  it. `scripts/bundle.sh` now packs `.tar.xz` and includes the installer
+  and the licence. `install-cef.sh` no longer refuses while some
+  Trailboard runs, only while one has that engine loaded.
 - **The address bar suggests as you type.** Ctrl+L, Ctrl+T, `o`, `O` and
   `xo` now show a list under the field: empty (or holding the card's
   address, still all selected), the pages you saw last; as you type,

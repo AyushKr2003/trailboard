@@ -1,0 +1,221 @@
+name: Release
+
+# A push to the `release` branch builds the portable archive and publishes it
+# as GitHub release v<version> (the version in Cargo.toml). To release:
+#
+#   1. on master: bump `version` in Cargo.toml and `pkgver` in
+#      packaging/arch/PKGBUILD, and turn CHANGELOG.md's [Unreleased] into
+#      `## [<version>] - <date>` (the release notes come from that section);
+#   2. git push origin master:release
+#
+# A version that already has a release is refused, so bump first. Run the
+# workflow by hand (Actions → Release → Run workflow) for a dry run: it
+# builds and tests everything and keeps the archive as a run artifact, but
+# publishes nothing unless `publish` is ticked.
+#
+# Built on Ubuntu 22.04 so the binary needs only glibc 2.35 (it runs on that
+# and anything newer), with CEF's standard engine: the patent-licensed codecs
+# are never shipped. install.sh fetches the media engine on the user's machine.
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (otherwise a dry run)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: meta
+        name: Version and notes
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          p=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
+          [ "$v" = "$p" ] || { echo "::error::Cargo.toml says $v, PKGBUILD says $p"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$PUBLISH" = true ] && gh release view "v$v" >/dev/null 2>&1; then
+            echo "::error::v$v is already released; bump the version in Cargo.toml and PKGBUILD first"; exit 1
+          fi
+          # The notes: this version's CHANGELOG section.
+          awk -v v="$v" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }' CHANGELOG.md > changes.md
+          if [ ! -s changes.md ]; then
+            [ "$PUBLISH" = true ] && { echo "::error::CHANGELOG.md has no '## [$v]' section"; exit 1; }
+            echo "(no CHANGELOG section for $v yet)" > changes.md
+          fi
+
+      - name: Build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build pkg-config libxkbcommon-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libvulkan-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/share/cef
+          key: cef-standard-${{ hashFiles('scripts/install-cef.sh') }}
+      - name: CEF (standard build)
+        run: |
+          [ -f ~/.local/share/cef/libcef.so ] || scripts/install-cef.sh --standard
+          # No developer config: the shipped binary finds CEF only beside itself.
+          rm -f .cargo/config.toml
+          echo "CEF_PATH=$HOME/.local/share/cef" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: |
+          export LD_LIBRARY_PATH="$CEF_PATH"
+          cargo clippy --release -- -D warnings
+          cargo test --release
+      - name: Bundle
+        run: |
+          scripts/bundle.sh
+          v=${{ steps.meta.outputs.version }}
+          mkdir out
+          cp "target/bundle/trailboard-$v-x86_64.tar.xz" out/
+          # Fixed names too, so .../releases/latest/download/... always works.
+          cp "target/bundle/trailboard-$v-x86_64.tar.xz" out/trailboard-x86_64.tar.xz
+          cp packaging/portable/install.sh out/install.sh
+          (cd out && for f in *.tar.xz; do sha256sum "$f" > "$f.sha256"; done)
+          ls -lh out
+          echo "glibc needed: $(objdump -T target/bundle/trailboard-$v-x86_64/trailboard | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n1)"
+      - uses: actions/upload-artifact@v4
+        with: { name: release, path: out, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: notes, path: changes.md, retention-days: 14 }
+
+  # Install the archive the way a user does (install.sh, with the media
+  # engine) and load a page in a headless X server.
+  smoke:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: out }
+      - name: Runtime libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb dbus-x11 mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri \
+            libnss3 libgbm1 libasound2 libatk-bridge2.0-0 libcups2 libxcomposite1 libxdamage1 \
+            libxrandr2 libpango-1.0-0 libxkbcommon0 libxkbcommon-x11-0 libdrm2 fonts-dejavu
+      - name: Install with install.sh
+        run: |
+          export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME"
+          mkdir x && tar -xJf out/trailboard-x86_64.tar.xz -C x
+          x/trailboard-*/install.sh
+          "$HOME/.local/bin/trailboard" --version | tee version.txt
+          grep -q 'media build' version.txt
+          test -f "$HOME/.local/share/applications/trailboard.desktop"
+          grep -q "^Exec=$HOME/.local/opt/trailboard/trailboard" "$HOME/.local/share/applications/trailboard.desktop"
+      - name: Load a page
+        run: |
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/data"
+          printf 'wait 15000\ncards\nquit\n' > smoke.txt
+          echo '<title>smoke-ok</title><h1>ok</h1>' > smoke.html
+          Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp &
+          sleep 2
+          DISPLAY=:99 TRAILBOARD_SCRIPT=smoke.txt timeout 120 dbus-run-session -- \
+            "$HOME/.local/bin/trailboard" "$PWD/smoke.html" 2>&1 | tee run.log
+          grep -q 'title="smoke-ok"' run.log
+      - name: Uninstall
+        run: |
+          export HOME="$RUNNER_TEMP/home"
+          "$HOME/.local/opt/trailboard/install.sh" --uninstall
+          test ! -e "$HOME/.local/opt/trailboard" && test ! -e "$HOME/.local/bin/trailboard"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: smoke-log, path: run.log, retention-days: 14 }
+
+  # The archive starts on other distros: install.sh --standard, then
+  # --version, with each distro's Chromium package supplying the usual
+  # desktop libraries.
+  distros:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04", "fedora:latest", "archlinux:latest", "opensuse/tumbleweed"]
+    container: ${{ matrix.image }}
+    steps:
+      - name: Desktop libraries
+        run: |
+          if command -v apt-get >/dev/null; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq xz-utils libnss3 libgbm1 libatk-bridge2.0-0 libcups2 libxcomposite1 \
+              libxdamage1 libxrandr2 libpango-1.0-0 libxkbcommon0 libxkbcommon-x11-0 libdrm2 libvulkan1 \
+              libwayland-client0 libwayland-egl1 >/dev/null
+            apt-get install -y -qq libasound2t64 >/dev/null 2>&1 || apt-get install -y -qq libasound2 >/dev/null
+          elif command -v dnf >/dev/null; then
+            dnf install -y -q xz tar findutils procps-ng chromium
+          elif command -v pacman >/dev/null; then
+            pacman -Syu --noconfirm --needed xz chromium >/dev/null
+          elif command -v zypper >/dev/null; then
+            zypper -n -q install xz tar gzip findutils chromium
+          fi
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: out }
+      - name: Install and start
+        run: |
+          mkdir x && tar -xJf out/trailboard-x86_64.tar.xz -C x
+          x/trailboard-*/install.sh --standard
+          "$HOME/.local/bin/trailboard" --version
+
+  publish:
+    needs: [build, smoke, distros]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: notes, path: . }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.build.outputs.version }}
+        run: |
+          {
+            echo "## Install"
+            echo
+            echo "Any x86_64 Linux with glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+, Fedora, Arch, openSUSE…). No root needed:"
+            echo
+            echo '```sh'
+            echo "curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/install.sh | bash"
+            echo '```'
+            echo
+            echo "Or download \`trailboard-$V-x86_64.tar.xz\`, unpack it and run \`./install.sh\`. It installs to \`~/.local/opt/trailboard\` with a launcher entry, and fetches the media engine (H.264, AAC, HEVC) unless you pass \`--standard\`. Run it again to update; \`install.sh --uninstall\` removes it."
+            echo
+            echo "## Changes"
+            cat changes.md
+          } > notes.md
+          gh release create "v$V" out/* --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Trailboard $V" --notes-file notes.md --latest

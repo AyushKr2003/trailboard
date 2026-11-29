@@ -132,8 +132,9 @@ else
 fi
 
 if ((INSTALLED)); then
-    if pgrep -x trailboard >/dev/null; then
-        die "Trailboard is running; quit it first (it has the engine open)."
+    # Only a Trailboard that has this engine loaded is in the way.
+    if grep -qsF "$TARGET/libcef.so" /proc/[0-9]*/maps; then
+        die "Trailboard is running with the engine in $TARGET; quit it first."
     fi
 
     PARENT="$(dirname "$TARGET")"

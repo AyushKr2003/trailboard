@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Build a portable Trailboard for any x86_64 distro: the release binary with
 # the CEF runtime beside it (rpath $ORIGIN), plus the desktop entry, icon and
-# docs, packed as target/bundle/trailboard-VERSION-ARCH.tar.zst.
+# docs, packed as target/bundle/trailboard-VERSION-ARCH.tar.xz (xz: every
+# distro can unpack it). The release workflow publishes it.
 #
 #   scripts/bundle.sh            # CEF from $CEF_PATH (default ~/.local/share/cef)
 #
-# Unpack it anywhere and run ./trailboard URL.
+# Unpack it anywhere and run ./trailboard URL, or ./install.sh to install it
+# for the user (launcher entry, `trailboard` command, the media engine).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,7 +55,11 @@ install -m 644 share/trailboard.desktop "$OUT/share/applications/trailboard.desk
 install -m 644 share/trailboard.svg "$OUT/share/icons/hicolor/scalable/apps/trailboard.svg"
 install -m 644 share/trailboard-symbolic.svg \
     "$OUT/share/icons/hicolor/symbolic/apps/trailboard-symbolic.svg"
-install -m 644 README.md CHANGELOG.md docs/GUIDE.md "$OUT/"
+install -m 644 README.md CHANGELOG.md docs/GUIDE.md LICENSE-APACHE "$OUT/"
+# The user installer, and the engine script it runs to fetch the media engine.
+install -m 755 packaging/portable/install.sh "$OUT/install.sh"
+install -Dm755 scripts/install-cef.sh "$OUT/scripts/install-cef.sh"
 
-tar -C "$ROOT/target/bundle" --zstd -cf "$OUT.tar.zst" "$NAME"
-echo "Packed $OUT.tar.zst ($(du -sh "$OUT.tar.zst" | cut -f1))"
+rm -f "$OUT.tar.xz"
+XZ_OPT="-T0 -6" tar -C "$ROOT/target/bundle" -cJf "$OUT.tar.xz" "$NAME"
+echo "Packed $OUT.tar.xz ($(du -sh "$OUT.tar.xz" | cut -f1))"

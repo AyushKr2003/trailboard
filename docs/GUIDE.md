@@ -226,9 +226,10 @@ Pages run inside Chromium's sandbox, which uses unprivileged user namespaces
 (on by default on Arch and most distributions; `chrome://sandbox` in a card
 shows its state). Where the kernel turns those off (linux-hardened), Chromium
 needs its setuid helper `chrome-sandbox` beside the binary instead: the Arch
-package installs it that way; in an unpacked bundle, run
+package installs it that way; for the release archive, run
 `pkexec chown root:root chrome-sandbox && pkexec chmod 4755 chrome-sandbox` in
-its folder. With neither, Trailboard still starts, runs pages unconfined and
+its folder (`~/.local/opt/trailboard` once installed with `install.sh`; again
+after each update). With neither, Trailboard still starts, runs pages unconfined and
 says so once; the *About* section of the settings (Ctrl+,) shows the state. `TRAILBOARD_NO_SANDBOX=1` turns the sandbox off for one run
 (for debugging).
 

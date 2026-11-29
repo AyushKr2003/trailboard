@@ -22,6 +22,13 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   ~13 MB, more with software rendering). With `TRAILBOARD_PERF` set, a
   `mem:` line every 10 s says where the main process's memory is.
 
+### Docs
+
+- The performance work and the CI benchmark (PLAN.md M16, M16b) are closed; `docs/BUGS.md`, its
+  list of gaps against other browsers, is removed (kept in git).
+- `docs/PLAN.md` rewritten short: done milestones first, then the open
+  ones (M10, M14, M17); the detailed logs stay in git.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

@@ -1530,7 +1530,7 @@ impl App {
         };
         if let Some(line) = p.tick(Instant::now(), t) {
             log::info!("{line}");
-            // Where this process's memory is, every 10 s (BUGS.md PB4).
+            // Where this process's memory is, every 10 s (PLAN.md M16).
             if p.lines % 10 == 0 {
                 log::info!("{}", crate::dev::memstat::breakdown(r.spare_bytes()));
             }

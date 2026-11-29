@@ -1,6 +1,6 @@
 //! Join and leave: any card can be moved into another trail, or cut out of
 //! its own, so a named, coloured trail can be a group of any cards. Our own
-//! design (M15 in `docs/PLAN.md` has the decisions):
+//! design (M15 in `git show 6fd1160:docs/PLAN.md` has the decisions):
 //!
 //! - A trail is every card its edges connect, so a card that just gained a
 //!   second parent would merge both whole trails. Joining therefore *moves*

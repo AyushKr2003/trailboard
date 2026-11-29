@@ -848,7 +848,7 @@ impl App {
     /// The raster scale for camera `zoom` on a window of `scale`: exactly
     /// the screen px a CSS px takes on a card of the default width, so its
     /// page shows one texel a pixel and is copied to the screen, not
-    /// resampled (it was rounded to quarter steps; BUGS.md PB1/PB2). Each
+    /// resampled (it was rounded to quarter steps; PLAN.md M16). Each
     /// new resting zoom re-rasters the live pages once.
     pub(crate) fn page_scale_for(zoom: f32, scale: f32) -> f32 {
         (zoom * scale).clamp(Self::MIN_PAGE_SCALE, 2.0)

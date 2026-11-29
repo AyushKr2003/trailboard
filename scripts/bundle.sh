@@ -29,7 +29,9 @@ fi
 
 cd "$ROOT"
 CEF_PATH="$CEF" cargo build --release -p trailboard
-VERSION="$(./target/release/trailboard --version | awk '{print $2}')"
+# The build only finds CEF beside itself ($ORIGIN) or through a developer
+# rpath; point it at $CEF here.
+VERSION="$(LD_LIBRARY_PATH="$CEF" ./target/release/trailboard --version | awk '{print $2}')"
 NAME="trailboard-$VERSION-$(uname -m)"
 OUT="$ROOT/target/bundle/$NAME"
 

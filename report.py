@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Turn the runs into results: the summary, results/README.md, the chart page,
-and the regression check.
+"""Turn the runs into results: the summary, results/README.md and the
+regression check.
 
-    python3 report.py NEW.jsonl --results results --summary $GITHUB_STEP_SUMMARY --pages pages-out
+    python3 report.py NEW.jsonl --results results --summary $GITHUB_STEP_SUMMARY
 
 NEW.jsonl is this workflow run's rows; it is saved as results/<date>-<sha>.jsonl.
 Exits 1 when Trailboard got more than 20 % worse on a case (memory or CPU)
@@ -11,7 +11,7 @@ other browsers moved less than 10 % (a slower runner is not a regression).
 Each case is its own job, and jobs land on different CPU models (AMD EPYC
 and Intel Xeon seen in one run), so runs on another CPU aren't compared.
 """
-import argparse, html, json, os, statistics, sys, tomllib
+import argparse, json, os, statistics, sys, tomllib
 from collections import defaultdict
 
 WORSE = 0.20       # Trailboard this much worse than the last run: a regression
@@ -137,83 +137,6 @@ def table(med, base):
     return "\n".join(lines)
 
 
-COLORS = ["#d62728", "#1f77b4", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
-          "#393b79", "#637939", "#8c6d31", "#843c39", "#7b4173", "#3182bd", "#e6550d", "#31a354", "#756bb1"]
-
-
-def svg_chart(runs, case, metric, label, programs):
-    """A line per program over the saved runs; Trailboard drawn thick."""
-    w, h, pad = 900, 320, 48
-    vals = [m[(case, p)][metric] for _, _, m in runs for p in programs if (case, p) in m and m[(case, p)][metric] is not None]
-    if not vals:
-        return ""
-    top = max(vals) * 1.1 or 1
-    n = len(runs)
-    xs = lambda i: pad + (w - 2 * pad) * (i / max(n - 1, 1))
-    ys = lambda v: h - pad - (h - 2 * pad) * (v / top)
-    out = [f"<svg viewBox='0 0 {w} {h}' role=img aria-label='{html.escape(label)} for {case}'>",
-           f"<line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} class=axis />"]
-    for t in range(5):
-        v = top * t / 4
-        out.append(f"<text x={pad - 6} y={ys(v) + 4} text-anchor=end class=tick>{v:.0f}</text>"
-                   f"<line x1={pad} y1={ys(v)} x2={w - pad} y2={ys(v)} class=grid />")
-    for i, (labelr, meta, _) in enumerate(runs):
-        if n <= 12 or i % max(n // 12, 1) == 0:
-            out.append(f"<text x={xs(i)} y={h - pad + 16} text-anchor=middle class=tick>{html.escape(labelr[:8])}</text>")
-    for j, p in enumerate(programs):
-        pts = [(xs(i), ys(m[(case, p)][metric]), labelr, meta) for i, (labelr, meta, m) in enumerate(runs)
-               if (case, p) in m and m[(case, p)][metric] is not None]
-        if not pts:
-            continue
-        color = COLORS[j % len(COLORS)]
-        width = 4 if p == "trailboard" else 1.5
-        out.append(f"<polyline fill=none stroke='{color}' stroke-width={width} points='{' '.join(f'{x:.1f},{y:.1f}' for x, y, _, _ in pts)}' />")
-        for x, y, labelr, meta in pts:
-            link = meta.get("run_url", "#")
-            out.append(f"<a href='{html.escape(link)}'><circle cx={x:.1f} cy={y:.1f} r={4 if p == 'trailboard' else 2.5} fill='{color}'>"
-                       f"<title>{html.escape(p)} · {html.escape(labelr)} · {meta.get('trailboard_sha', '')[:7]}</title></circle></a>")
-    out.append("</svg>")
-    return "".join(out)
-
-
-def pages(runs, out_dir):
-    os.makedirs(out_dir, exist_ok=True)
-    # The programs of the latest run: a browser dropped from browsers.toml
-    # leaves the chart (its old points stay in results/).
-    latest = runs[-1][2] if runs else {}
-    programs = sorted({k[1] for k in latest}, key=lambda p: (p != "trailboard", p))
-    legend = "".join(f"<span><i style='background:{COLORS[j % len(COLORS)]}'></i>{html.escape(p)}</span>" for j, p in enumerate(programs))
-    body = ""
-    for case in CASES:
-        mem = svg_chart(runs, case, "pss_mib", "Memory (MB, PSS)", programs)
-        if not mem:
-            continue
-        cpu = svg_chart(runs, case, "cpu_pct", "CPU (% of a core)", programs)
-        body += f"<section><h2>{case}</h2><div class=pair><figure><figcaption>Memory, MB (PSS)</figcaption>{mem}</figure>" \
-                f"<figure><figcaption>CPU, % of a core</figcaption>{cpu}</figure></div></section>"
-    last = runs[-1][1] if runs else {}
-    doc = f"""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
-<title>Trailboard bench</title>
-<style>
-:root{{--bg:#fff;--fg:#1c1c1c;--dim:#666;--line:#ddd}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#16161a;--fg:#e8e8ea;--dim:#9a9aa2;--line:#33333a}}}}
-body{{margin:0;padding:24px 16px;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg)}}
-main{{max-width:1900px;margin:0 auto}} h1{{margin:0 0 4px}} p{{color:var(--dim);margin:0 0 16px}}
-.legend{{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 24px;font-size:13px}}
-.legend i{{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}}
-.pair{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px}}
-figure{{margin:0}} figcaption{{color:var(--dim);font-size:13px}} svg{{width:100%;height:auto}}
-.axis{{stroke:var(--dim)}} .grid{{stroke:var(--line);stroke-width:.5}} .tick{{fill:var(--dim);font-size:11px}}
-section{{margin-bottom:32px}}
-</style>
-<main><h1>Trailboard against other browsers</h1>
-<p>GitHub Actions runner, software rendering, saved test pages; three runs each, medians. Newest run:
-Trailboard {html.escape(last.get('trailboard_sha', '')[:7])}, {html.escape(last.get('date', ''))}. Lower is better.
-Each point links to its workflow run. Raw data: <a href="https://github.com/{html.escape(last.get('repo', ''))}/tree/bench/results">results/</a>.</p>
-<div class=legend>{legend}</div>{body}</main></html>"""
-    open(os.path.join(out_dir, "index.html"), "w").write(doc)
-
-
 def by_kind(rows, programs=("trailboard", "chrome")):
     """Where each program's CPU and memory go, per process kind (median of the
     runs): a section for the summary. Rows saved before CPU was split have none."""
@@ -256,7 +179,6 @@ def main():
     ap.add_argument("new")
     ap.add_argument("--results", default="results")
     ap.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY", "/dev/stdout"))
-    ap.add_argument("--pages", default="pages-out")
     a = ap.parse_args()
 
     rows = load(a.new)
@@ -302,11 +224,9 @@ def main():
             t = med.get((c, "trailboard"))
             cells.append(f"{t['pss_mib']:.0f} MB / {t['cpu_pct']:.1f} %" if t and t["pss_mib"] is not None else "–")
         tb.append(f"| [{label[:15]}]({m0.get('run_url', '#')}) | `{m0.get('trailboard_sha', '')[:7]}` | " + " | ".join(cells) + " |")
-    readme = (f"# Results\n\nWritten by the bench workflow after every run. Chart: "
-              f"<https://{meta.get('repo', '').split('/')[0].lower()}.github.io/{meta.get('repo', '').split('/')[-1]}/>\n\n"
+    readme = (f"# Results\n\nWritten by the bench workflow after every run.\n\n"
               f"{head}{verdict}{note}{table(new, base)}\n\n## Trailboard over time (newest first)\n\n" + "\n".join(tb) + "\n")
     open(os.path.join(a.results, "README.md"), "w").write(readme)
-    pages(runs, a.pages)
     print(text)
     return 1 if found else 0
 

@@ -6,9 +6,6 @@ browsers as install on a GitHub Actions runner, and keeps the results.
 
 - **Results:** [`results/README.md`](results/README.md) (the latest table and
   Trailboard over time), raw rows in `results/*.jsonl`.
-- **Chart:** the GitHub Pages site of this repository: memory and CPU per
-  case over time, one line per browser. Needs Settings → Pages → Source:
-  *GitHub Actions* once.
 - **Each run's summary:** the Actions tab → *Bench* → a run.
 
 ## When it runs
@@ -83,9 +80,9 @@ Firefox and only lengthened the run; their results are still in `results/`.
 
 | File | Does |
 |---|---|
-| `.github/workflows/bench.yml` | build → one job per case → report → Pages |
+| `.github/workflows/bench.yml` | build → one job per case → report → regression check |
 | `browsers.toml` | the browsers |
 | `install.py` | installs them, notes which worked |
 | `make_site.py` | the test pages and videos |
 | `run.py` | runs and measures one case |
-| `report.py` | summary, `results/`, chart, regression check |
+| `report.py` | summary, `results/`, regression check |

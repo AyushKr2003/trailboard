@@ -1,6 +1,6 @@
 # Results
 
-Written by the bench workflow after every run. Chart: <https://ayushkr2003.github.io/trailboard/>
+Written by the bench workflow after every run.
 
 ## Bench: Trailboard 9922c8e against 5 browsers
 

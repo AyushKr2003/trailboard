@@ -88,6 +88,9 @@ pub struct Renderer {
     /// The last frame presented was laid out differently from the one shown
     /// before it (not only page pixels changed): something may be moving.
     pub relaid: bool,
+    /// EXPERIMENT (perf-pan): leave out one group (1 bg, 2 shadows, 3 fills
+    /// and rings, 4 pages, 5 text); 0 draws all.
+    pub skip: u8,
     /// Of `presented`, the frames redrawn only where page pixels changed.
     pub partial: u64,
     /// Page pixel bytes handed to the GPU, and the time spent in
@@ -378,6 +381,7 @@ impl Renderer {
             copied_px: 0,
             plain_px: 0,
             relaid: true,
+            skip: 0,
             partial: 0,
             uploaded: 0,
             render_time: std::time::Duration::ZERO,
@@ -598,6 +602,7 @@ impl Renderer {
         // All instances in one buffer; per-layer batches split by texture.
         let mut instances: Vec<Instance> = Vec::new();
         let mut batches: Vec<Vec<(std::ops::Range<u32>, Option<u64>)>> = Vec::with_capacity(layers.len());
+        let skip = self.skip;
         for layer in layers {
             let mut lb: Vec<(std::ops::Range<u32>, Option<u64>)> = Vec::new();
             for q in &layer.quads {
@@ -640,6 +645,13 @@ impl Renderer {
                         uv: FULL,
                     },
                 };
+                let gone = match q.shape {
+                    Shape::Shadow { .. } => skip == 2,
+                    Shape::Rect { .. } | Shape::RoundBottom { .. } | Shape::Ring { .. } => skip == 3 && tex.is_none(),
+                    Shape::Page { .. } => skip == 4,
+                    Shape::Segment { .. } => false,
+                };
+                let inst = if gone { Instance { a: [-10.0, -10.0, 0.0, 0.0], params: [0.0, 0.0, 0.0, 0.0], ..inst } } else { inst };
                 let idx = instances.len() as u32;
                 instances.push(inst);
                 match lb.last_mut() {
@@ -832,7 +844,7 @@ impl Renderer {
                     pass.set_vertex_buffer(0, buf.slice(..));
                     pass.draw(0..4, inst..inst + 1);
                 }
-                if from.is_none() {
+                if from.is_none() && skip != 1 {
                     pass.set_bind_group(0, &self.globals_bg, &[]);
                     pass.set_bind_group(1, &self.white, &[]);
                     pass.set_pipeline(&self.bg_pipeline);
@@ -853,7 +865,7 @@ impl Renderer {
                             pass.draw(0..4, range);
                         }
                     }
-                    if !layers[i].texts.is_empty()
+                    if !layers[i].texts.is_empty() && skip != 5
                         && let Err(e) = self.text_layers[i].render(&self.atlas, &self.text_viewport, &mut pass) {
                             log::warn!("text render failed: {e}");
                         }

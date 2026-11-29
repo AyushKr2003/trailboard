@@ -571,6 +571,15 @@ impl Renderer {
         self.canvas = None;
         self.depth = None;
         self.last_layout = None;
+        // wgpu frees dropped textures when the device is next maintained,
+        // and nothing is submitted while the app is quiet.
+        let _ = self.device.poll(wgpu::PollType::Poll);
+    }
+
+    /// Bytes of the window-sized textures kept between frames (the canvas
+    /// and the depth buffer, both 4 bytes a pixel).
+    pub fn spare_bytes(&self) -> u64 {
+        [&self.canvas, &self.depth].into_iter().flatten().map(|t| t.width() as u64 * t.height() as u64 * 4).sum()
     }
 
     /// Width in px of `text` at `size` (single line), for layout.

@@ -44,6 +44,8 @@ struct Groups {
     app: u64,
     other: u64,
     top: Vec<(String, u64)>,
+    /// The shared group's two largest by name.
+    top_shared: Vec<(String, u64)>,
 }
 
 /// Is this mapping shared memory (memfd, POSIX or System V shm)?
@@ -66,6 +68,7 @@ fn groups(text: &str, exe: &str) -> Groups {
     let mut slot = 0;
     let mut name = String::new();
     let mut others: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+    let mut shared: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
     for line in text.lines() {
         let mut f = line.split_whitespace();
         let first = f.next().unwrap_or("");
@@ -90,22 +93,32 @@ fn groups(text: &str, exe: &str) -> Groups {
         } else if first == "Pss:" {
             let kib: u64 = f.next().and_then(|v| v.parse().ok()).unwrap_or(0);
             *[&mut g.cef, &mut g.gpu, &mut g.heap, &mut g.anon, &mut g.shared, &mut g.app, &mut g.other][slot] += kib;
-            if slot == 6 {
-                *others.entry(name.clone()).or_default() += kib;
+            match slot {
+                4 => *shared.entry(name.clone()).or_default() += kib,
+                6 => *others.entry(name.clone()).or_default() += kib,
+                _ => {}
             }
         }
     }
-    let mut top: Vec<_> = others.into_iter().collect();
-    top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    top.truncate(3);
-    g.top = top;
+    g.top = largest(others, 3);
+    g.top_shared = largest(shared, 2);
     g
+}
+
+/// The `n` largest entries, ties by name.
+fn largest(m: std::collections::HashMap<String, u64>, n: usize) -> Vec<(String, u64)> {
+    let mut v: Vec<_> = m.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    v.truncate(n);
+    v
 }
 
 /// "mem: pss 236.1 MiB = cef 83.0 gpu 25.3 heap 45.2 anon 37.7 shared 0.8
 /// app 15.2 other 28.9 (libgtk-3.so.0 3.0, …); malloc in use 60.1 free
 /// 20.3 mmapped 2.0", for `TRAILBOARD_PERF`.
-pub fn breakdown() -> String {
+/// `spare` is the renderer's window-sized textures kept between frames, in
+/// bytes (`Renderer::spare_bytes`).
+pub fn breakdown(spare: u64) -> String {
     let exe = std::fs::read_link("/proc/self/exe").map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let g = match std::fs::read_to_string("/proc/self/smaps") {
         Ok(text) => groups(&text, &exe),
@@ -113,14 +126,14 @@ pub fn breakdown() -> String {
     };
     let m = |k: u64| k as f64 / 1024.0;
     let total = g.cef + g.gpu + g.heap + g.anon + g.shared + g.app + g.other;
-    let top: Vec<String> = g.top.iter().map(|(n, k)| format!("{n} {:.1}", m(*k))).collect();
+    let named = |v: &[(String, u64)]| v.iter().map(|(n, k)| format!("{n} {:.1}", m(*k))).collect::<Vec<_>>().join(", ");
     // SAFETY: mallinfo2 only reads glibc's own counters.
     let mi = unsafe { libc::mallinfo2() };
     let b = |x: usize| x as f64 / (1024.0 * 1024.0);
     format!(
-        "mem: pss {:.1} MiB = cef {:.1} gpu {:.1} heap {:.1} anon {:.1} shared {:.1} app {:.1} other {:.1} ({}); malloc in use {:.1} free {:.1} mmapped {:.1}",
-        m(total), m(g.cef), m(g.gpu), m(g.heap), m(g.anon), m(g.shared), m(g.app), m(g.other), top.join(", "),
-        b(mi.uordblks), b(mi.fordblks), b(mi.hblkhd)
+        "mem: pss {:.1} MiB = cef {:.1} gpu {:.1} heap {:.1} anon {:.1} shared {:.1} ({}) app {:.1} other {:.1} ({}); malloc in use {:.1} free {:.1} mmapped {:.1}; spare textures {:.1}",
+        m(total), m(g.cef), m(g.gpu), m(g.heap), m(g.anon), m(g.shared), named(&g.top_shared), m(g.app), m(g.other), named(&g.top),
+        b(mi.uordblks), b(mi.fordblks), b(mi.hblkhd), b(spare as usize)
     )
 }
 
@@ -162,7 +175,8 @@ Pss:                   1 kB
                 shared: 8000,
                 app: 70,
                 other: 10,
-                top: vec![("libc.so.6".into(), 9), ("[stack]".into(), 1)]
+                top: vec![("libc.so.6".into(), 9), ("[stack]".into(), 1)],
+                top_shared: vec![("memfd:lavapipe".into(), 8000)],
             }
         );
     }

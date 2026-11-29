@@ -29,9 +29,111 @@ pub fn summary() -> String {
     }
 }
 
+/// Pss in KiB by what a mapping holds: CEF, the GPU drivers, malloc's
+/// main heap, other anonymous memory (malloc's other arenas and large
+/// blocks, GPU buffers kept in system memory), our own binary, the rest
+/// (other libraries, fonts, stacks).
+#[derive(Debug, Default, PartialEq)]
+struct Groups {
+    cef: u64,
+    gpu: u64,
+    heap: u64,
+    anon: u64,
+    app: u64,
+    other: u64,
+}
+
+/// Is this mapped file part of a graphics driver (Vulkan, GL, DRM)?
+fn is_gpu(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    path.starts_with("/dev/dri")
+        || ["vulkan", "nvidia", "LLVM", "gallium", "libdrm", "libEGL", "libGL", "_dri", "dri_"]
+            .iter()
+            .any(|k| name.contains(k))
+}
+
+/// Groups the mappings of a `/proc/…/smaps` text; `exe` is our binary.
+fn groups(text: &str, exe: &str) -> Groups {
+    let mut g = Groups::default();
+    let mut slot = 0;
+    for line in text.lines() {
+        let mut f = line.split_whitespace();
+        let first = f.next().unwrap_or("");
+        if first.contains('-') && first.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            let path = f.nth(4).unwrap_or("");
+            slot = if path.ends_with("/libcef.so") {
+                0
+            } else if is_gpu(path) {
+                1
+            } else if path == "[heap]" {
+                2
+            } else if path.is_empty() {
+                3
+            } else if path == exe {
+                4
+            } else {
+                5
+            };
+        } else if first == "Pss:" {
+            let kib: u64 = f.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            *[&mut g.cef, &mut g.gpu, &mut g.heap, &mut g.anon, &mut g.app, &mut g.other][slot] += kib;
+        }
+    }
+    g
+}
+
+/// "mem: pss 236.1 MiB = cef 83.0 gpu 25.3 heap 45.2 anon 37.7 app 15.2
+/// other 29.7; malloc in use 60.1 free 20.3 mmapped 2.0", for
+/// `TRAILBOARD_PERF`.
+pub fn breakdown() -> String {
+    let exe = std::fs::read_link("/proc/self/exe").map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let g = match std::fs::read_to_string("/proc/self/smaps") {
+        Ok(text) => groups(&text, &exe),
+        Err(e) => return format!("mem: unreadable ({e})"),
+    };
+    let m = |k: u64| k as f64 / 1024.0;
+    let total = g.cef + g.gpu + g.heap + g.anon + g.app + g.other;
+    // SAFETY: mallinfo2 only reads glibc's own counters.
+    let mi = unsafe { libc::mallinfo2() };
+    let b = |x: usize| x as f64 / (1024.0 * 1024.0);
+    format!(
+        "mem: pss {:.1} MiB = cef {:.1} gpu {:.1} heap {:.1} anon {:.1} app {:.1} other {:.1}; malloc in use {:.1} free {:.1} mmapped {:.1}",
+        m(total), m(g.cef), m(g.gpu), m(g.heap), m(g.anon), m(g.app), m(g.other),
+        b(mi.uordblks), b(mi.fordblks), b(mi.hblkhd)
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::rollup;
+    use super::{groups, rollup, Groups};
+
+    #[test]
+    fn groups_mappings_by_what_they_hold() {
+        let text = "\
+7f00-7f10 r-xp 00000000 08:01 12 /opt/cef/libcef.so
+Pss:                1000 kB
+7f10-7f20 r-xp 00000000 08:01 13 /usr/lib/libvulkan_intel.so
+Pss:                 200 kB
+7f20-7f30 r-xp 00000000 08:01 14 /usr/lib/libnvidia-glcore.so.620.73.04
+Pss:                  30 kB
+7f30-7f40 rw-s 00000000 00:05 15 /dev/dri/renderD128
+Pss:                   4 kB
+5500-5600 rw-p 00000000 00:00 0 [heap]
+Pss:                 500 kB
+7f40-7f50 rw-p 00000000 00:00 0
+Pss:                 300 kB
+5400-5500 r-xp 00000000 08:01 16 /usr/bin/trailboard
+Pss:                  70 kB
+7f50-7f60 r--p 00000000 08:01 17 /usr/lib/libc.so.6
+Pss:                   9 kB
+7ffd-7ffe rw-p 00000000 00:00 0 [stack]
+Pss:                   1 kB
+";
+        assert_eq!(
+            groups(text, "/usr/bin/trailboard"),
+            Groups { cef: 1000, gpu: 234, heap: 500, anon: 300, app: 70, other: 10 }
+        );
+    }
 
     #[test]
     fn reads_the_rollup_fields() {

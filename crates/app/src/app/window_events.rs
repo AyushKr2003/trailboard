@@ -25,7 +25,7 @@ impl ApplicationHandler for App {
             .with_name("trailboard", "trailboard")
             .with_inner_size(winit::dpi::LogicalSize::new(1440.0, 900.0));
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
-        let display = Box::new(event_loop.owned_display_handle());
+        let display = event_loop.owned_display_handle();
         match pollster::block_on(Renderer::new(window, display)) {
             Ok(r) => self.renderer = Some(r),
             Err(e) => {

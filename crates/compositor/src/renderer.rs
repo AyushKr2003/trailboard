@@ -158,22 +158,50 @@ pub(crate) const COVER_MIN: u32 = 64 * 64;
 pub(crate) const MOTION_GAP: std::time::Duration = std::time::Duration::from_millis(100);
 
 impl Renderer {
+    /// `display` is cloned into each instance tried.
     pub async fn new(
         window: Arc<Window>,
-        display: Box<dyn wgpu::wgt::WgpuHasDisplayHandle>,
+        display: impl wgpu::wgt::WgpuHasDisplayHandle + Clone + 'static,
     ) -> Result<Self, String> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
-            ..wgpu::InstanceDescriptor::new_with_display_handle(display)
-        });
-        let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                compatible_surface: Some(&surface),
-                ..Default::default()
-            })
-            .await
-            .map_err(|e| e.to_string())?;
+        // Vulkan first, GL only if no Vulkan adapter draws to the window: an
+        // instance with both loads every GL driver too (EGL, and on a hybrid
+        // laptop the other vendor's GL libraries), ~25 MB in this process
+        // that the Vulkan adapter never uses. `WGPU_BACKEND` still decides.
+        let order = match wgpu::Backends::from_env() {
+            Some(b) => vec![b],
+            None => vec![wgpu::Backends::VULKAN, wgpu::Backends::GL],
+        };
+        let mut found = Err("no backend tried".to_string());
+        for backends in order {
+            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+                backends,
+                ..wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display.clone()))
+            });
+            let surface = match instance.create_surface(window.clone()) {
+                Ok(s) => s,
+                Err(e) => {
+                    found = Err(e.to_string());
+                    continue;
+                }
+            };
+            match instance
+                .request_adapter(&wgpu::RequestAdapterOptions {
+                    compatible_surface: Some(&surface),
+                    ..Default::default()
+                })
+                .await
+            {
+                Ok(adapter) => {
+                    found = Ok((surface, adapter));
+                    break;
+                }
+                Err(e) => {
+                    log::info!("no {backends:?} adapter: {e}");
+                    found = Err(e.to_string());
+                }
+            }
+        }
+        let (surface, adapter) = found?;
         log::info!("GPU adapter: {:?}", adapter.get_info());
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor::default())

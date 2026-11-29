@@ -24,6 +24,8 @@ pub struct Totals {
 pub struct PerfLog {
     since: Instant,
     last: Totals,
+    /// Lines logged so far.
+    pub lines: u64,
 }
 
 impl PerfLog {
@@ -32,7 +34,7 @@ impl PerfLog {
     }
 
     fn new(now: Instant) -> Self {
-        Self { since: now, last: Totals::default() }
+        Self { since: now, last: Totals::default(), lines: 0 }
     }
 
     /// When the next line is due.
@@ -50,6 +52,7 @@ impl PerfLog {
         let line = line(span, &self.last, &t);
         self.since = now;
         self.last = t;
+        self.lines += 1;
         Some(line)
     }
 }

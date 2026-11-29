@@ -10,6 +10,7 @@ arboard = { version = "3.7.0", default-features = false, features = ["wayland-da
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 compositor = { version = "0.3.0", path = "../compositor" }
 env_logger = "0.11.11"
+libc = "0.2.191"
 log = "0.4.35"
 notify = "8.2.0"
 pollster = "1.0.1"

@@ -3281,6 +3281,7 @@ dependencies = [
  "chrono",
  "compositor",
  "env_logger",
+ "libc",
  "log",
  "notify",
  "pollster",

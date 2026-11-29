@@ -1502,6 +1502,10 @@ impl App {
         }
         self.sync_pages();
         self.sync_ime();
+        if self.trim.due(Instant::now(), web::activity()) {
+            let took = crate::system::trim::trim();
+            log::debug!("memory trimmed in {} ms", took.as_millis());
+        }
         self.log_perf();
     }
 
@@ -1523,6 +1527,10 @@ impl App {
         };
         if let Some(line) = p.tick(Instant::now(), t) {
             log::info!("{line}");
+            // Where this process's memory is, every 10 s (BUGS.md PB4).
+            if p.lines % 10 == 0 {
+                log::info!("{}", crate::dev::memstat::breakdown());
+            }
         }
     }
 

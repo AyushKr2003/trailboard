@@ -302,8 +302,50 @@ its framebuffers and shader caches count here, where Chrome's sit in its
 gpu-process); page textures (one 8 MB texture per 1080p card, plus the CEF
 copy); fonts and glyph atlases; the board.
 
+**Broken down locally** (2026-11-29, branch `perf-memory`, the owner's
+iGPU in a headless sway at 1920×1080, release build, idle = the start
+page, still = the six bench pages). `TRAILBOARD_PERF` now logs a `mem:`
+line every 10 s (`dev::memstat::breakdown`: the main process's `smaps`
+summed by what each mapping holds, and glibc's `mallinfo2`), so a CI
+run's logs give the llvmpipe figures too. Idle, main process 247 MB:
+
+| Part | MB | What |
+|---|---|---|
+| libcef.so | 83 | its code and data pages (Chrome's browser maps its binary for 73) |
+| malloc's main heap | 41–45 | CEF's browser side and ours: 41 in use, **~20 freed but kept** |
+| other anonymous | 37 | thread arenas (two of 9.6 and 8.8, the same at 1280×720), the shown card's `PaintFrame` (7.6) |
+| GPU drivers | 37 | Intel Vulkan 10; **NVIDIA's Vulkan driver 26** (this laptop has a GTX 1650 too); before the fix also Mesa GL, LLVM, NVIDIA EGL (11) |
+| trailboard | 15 | our binary |
+| the rest | 18 | GTK, NSS, SQLite, fonts (mapped, not read in), stacks |
+
+Chromium in the same sway: browser 132 + GPU process 88 = 220 MB, so
+on a GPU our main process (~230 after the cuts) is about Chrome's
+browser + GPU process; the rest of our ~555 MB is CEF's own GPU process
+(~100, 20 of it the off-screen paint buffers) and renderers, as in
+Chrome (419 MB in all). Chrome's browser uses PartitionAlloc (35 MB);
+CEF's browser side uses glibc's malloc, which keeps what it frees.
+Only the shown card holds a `PaintFrame` copy (`script mem`: 1 frame of
+6 live cards), so (4)'s "drop the CPU copy" is worth 8 MB a shown card,
+not per card. Page textures, the canvas, the depth buffer and the
+swapchain live in GPU memory here; on CI (llvmpipe) they are ordinary
+memory in our process, ~8 MB each at 1080p, which is likely most of the
+CI gap.
+
+**Done (branch `perf-memory`).**
+1. **Vulkan first, GL only as a fallback** (`Renderer::new`): an
+   instance with both backends loaded every GL driver as well (EGL,
+   Mesa's GL with LLVM, NVIDIA's EGL), unused once Vulkan is picked.
+   −11 MB at idle here; `WGPU_BACKEND` still overrides.
+2. **`malloc_trim` once the app settles** (`system::trim`): after 5 s
+   with no activity (`web::activity()`), once per quiet spell, never
+   while a video plays or a page paints. 0–1 ms; **−13 MB** in both
+   cases (idle 231 → 218, still 220 → 206), and it stays down.
+   `MALLOC_ARENA_MAX=2` was tried and saved 1–3 MB: not kept.
+
 **Next to try.**
-1. **Break it down on CI.** At the end of the idle case, `run.py` saves
+1. **Break it down on CI** (needs a pushed branch): the `mem:` lines in
+   the idle and still logs (`shots-*` artifacts) give the llvmpipe
+   share; compare `master` with `perf-memory` in the same job type. At the end of the idle case, `run.py` saves
    the main process's `smaps` and sums Pss by mapping: libcef, the Vulkan
    driver (llvmpipe, CI only), `[heap]` and anonymous maps, textures.
 2. **Suspects, from the code.** The canvas (8 MB) and 2–3 swapchain
@@ -311,10 +353,11 @@ copy); fonts and glyph atlases; the board.
    pixels (8 + 8 MB); wgpu's staging for `write_texture`; the glyph
    atlas; on CI, llvmpipe's per-thread tile buffers and JIT code (which
    Chrome keeps in its GPU process).
-3. **Cheap experiment: glibc arenas.** CEF's and llvmpipe's threads each
-   grow a malloc arena in our process; try `MALLOC_ARENA_MAX=2` in the
-   bench environment first, then `mallopt(M_ARENA_MAX)` at start if it
-   pays.
+3. **NVIDIA's Vulkan driver on hybrid laptops** (26 MB here, unused when
+   the Intel GPU draws): the Vulkan loader loads every installed driver.
+   Only an environment filter (`VK_LOADER_DRIVERS_SELECT`) set before
+   the instance avoids it, and that would hide the NVIDIA GPU from
+   anyone who wants it. Owner (2026-11-29): leave it.
 4. **Then cut:** drop the CPU copy once uploaded (PB1 (3) or (4) does
    it), free the canvas after a long idle.
 

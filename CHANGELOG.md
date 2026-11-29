@@ -122,6 +122,13 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 
 ### Changed
 
+- **Uses ~25 MB less memory.** Trailboard draws with Vulkan and loads the
+  OpenGL drivers only when no Vulkan GPU can draw the window (they were
+  loaded and never used: ~11 MB). Once nothing has happened for 5
+  seconds it gives the memory it has freed back to the system (~13 MB
+  after starting or loading pages). With `TRAILBOARD_PERF` set, a `mem:`
+  line every 10 s says where the main process's memory is.
+
 - **Quieter at rest.** With nothing happening the window no longer builds
   a frame four times a second only to find it unchanged, nor wakes 30
   times a second to look for work (each timer now wakes it when due, and

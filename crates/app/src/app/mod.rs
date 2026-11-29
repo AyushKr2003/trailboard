@@ -578,6 +578,8 @@ pub(crate) struct App {
     pub always_redraw: bool,
     /// `TRAILBOARD_PERF`: the cost of drawing, logged once a second.
     pub perf: Option<crate::dev::perf::PerfLog>,
+    /// Gives malloc's free pages back once the app settles.
+    pub(crate) trim: crate::system::trim::Trim,
     pub(crate) data_dir: std::path::PathBuf,
     pub(crate) spaces: SpaceIndex,
     /// False when the space index could not be read safely; nothing is saved then.

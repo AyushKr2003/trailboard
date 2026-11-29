@@ -145,6 +145,7 @@ impl App {
             event_seen: false,
             always_redraw: false,
             perf: None,
+            trim: crate::system::trim::Trim::new(Instant::now()),
             data_dir,
             spaces: SpaceIndex::default(),
             persist: true,

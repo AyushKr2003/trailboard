@@ -133,6 +133,10 @@ log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   again once. Together with the change above, on the CI runner
   (software rendering) panning went from 3.3 to 1.5 cores and a
   full-window video from 6.7× Chrome's CPU to 3–3.4×.
+- **Leaving Solo no longer flashes.** The card kept shrinking with the
+  board's much smaller rendering of its page already stretched over it,
+  which read as a quick zoom out and in; it now keeps its Solo frame until
+  it is back in place.
 - Docs: `docs/BUGS.md` now holds the researched next steps for each gap
   (a 1:1 page drawn as a copy, overdraw cuts, a memory breakdown, the
   `cef` crate's dmabuf import).

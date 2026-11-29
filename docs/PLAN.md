@@ -1585,6 +1585,15 @@ Chrome (Xeon). Verified: tests (new `pages_raster_at_the_zoom_itself`),
 clippy, headless-sway run (pages copied while panning, Solo; focused-card
 screenshot sharper, edges right). Not checked: how often zooming by
 wheel re-rasters in real use (each rest at a new zoom does, once).
+Then the owner saw "a very short splash of zoom in and zoom out" toggling
+Solo. Cause (slowed morph, captured in the headless sway): leaving Solo
+re-rastered the page at the board's scale at once, and that frame (0.30×
+now, 0.5× on `master`) was stretched over the shrinking card; tiny rasters
+also lay text out a little differently (20 lines vs 19). Fixed: a card
+leaving Solo keeps its Solo frame until it is in place (`draw`'s upload
+loop holds it). Entering still grows from the board raster for the few
+frames before Chromium repaints; offered the 0.5 floor back (costs the CI
+pan win), owner: "leave it", so the floor stays 0.25.
 **Next up:** the owner merges `perf-pan`; then PB4's memory breakdown,
 or dmabuf (PB1 (4)) for GPU users.
 

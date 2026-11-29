@@ -24,11 +24,23 @@ impl App {
 
         // Upload new page frames.
         let epoch = self.epoch;
+        // A card shrinking back out of Solo keeps showing its Solo frame
+        // until it is in place: the page re-rasters at the board's scale at
+        // once, and that frame, stretched over the card on its way down,
+        // read as a jump in zoom. It is shown when the card arrives.
+        let holding = self.read_morph.filter(|m| !m.entering && !m.done()).map(|m| m.id);
         if let Some(r) = self.renderer.as_mut() {
-            self.page_css.clear();
+            let held = std::mem::take(&mut self.page_css);
             for (id, card) in &self.cards {
-                let f = card.page.frame();
                 let key = page_key(epoch, *id);
+                if holding == Some(*id)
+                    && r.has_page(key)
+                    && let Some(&css) = held.get(id)
+                {
+                    self.page_css.insert(*id, css);
+                    continue;
+                }
+                let f = card.page.frame();
                 // Only what the page repainted since the last upload (a caret).
                 let changed = r.page_serial(key).and_then(|s| f.changed_since(s)).map(|c| [c.x, c.y, c.w, c.h].map(|v| v.max(0) as u32));
                 r.update_page_part(key, f.width, f.height, &f.pixels, f.serial, changed);

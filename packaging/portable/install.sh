@@ -139,7 +139,7 @@ fi
     echo "install: the app doesn't start here. Missing libraries:" >&2
     ldd "$NEW/trailboard" "$NEW/libcef.so" 2>/dev/null | grep 'not found' | sort -u >&2 || true
     rm -rf "$NEW"
-    die "install the libraries above with your package manager (Chromium's usual ones: nss, atk, cups, alsa, gbm, xkbcommon) and run this again."
+    die "install the libraries above with your package manager (Chromium's usual ones: nss, atk, cups, alsa, gbm, cairo, xkbcommon) and run this again."
 }
 
 rm -rf "$PREFIX.old"

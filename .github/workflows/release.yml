@@ -172,7 +172,7 @@ jobs:
             apt-get update -qq
             apt-get install -y -qq xz-utils libnss3 libgbm1 libatk-bridge2.0-0 libcups2 libxcomposite1 \
               libxdamage1 libxrandr2 libpango-1.0-0 libxkbcommon0 libxkbcommon-x11-0 libdrm2 libvulkan1 \
-              libwayland-client0 libwayland-egl1 >/dev/null
+              libwayland-client0 libwayland-egl1 libxfixes3 libcairo2 >/dev/null
             apt-get install -y -qq libasound2t64 >/dev/null 2>&1 || apt-get install -y -qq libasound2 >/dev/null
           elif command -v dnf >/dev/null; then
             dnf install -y -q xz tar findutils procps-ng chromium

@@ -1576,10 +1576,14 @@ running" checks now look only at a copy using that folder (they refused
 while any Trailboard ran). 0.3.0 is the first release (CHANGELOG section
 cut). Verified locally in a throwaway `HOME`: install, update,
 uninstall, the media swap (`--version` says media build, `archive.json`
-from the pinned release). Not verified locally: the workflow itself (its
-first run is the check), the `curl | bash` path (needs a release).
-**Next up:** watch the first Release run and fix what the distro matrix
-finds; then the owner's pick (`perf-pan`/`perf-memory` merges, PB2, PB4).
+from the pinned release). **Released v0.3.0** (run 46285383702, third
+try: bundle.sh needed `LD_LIBRARY_PATH` without a developer config; the
+Debian/Ubuntu checks lacked libxfixes3 and libcairo2). All jobs green:
+build 2m48s with caches, smoke, six distros. Then `curl … | bash` from the
+live release in a throwaway `HOME`: media build installed, binary needs
+GLIBC_2.35. Archive 119 MB. Not done: arm64 (owner: x86_64 only for now);
+the actions still use Node 20 versions (warnings only).
+**Next up:** the owner's pick (`perf-pan`/`perf-memory` merges, PB2, PB4).
 Release steps are in the README (*Making a release*).
 
 Earlier the same day:

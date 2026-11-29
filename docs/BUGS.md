@@ -7,8 +7,8 @@ first is the biggest gap. Move an entry into its milestone in
 
 **Research:** 2026-11-27, against the code at `3053e6f`; each PB's
 "Next to try" is in the order to take it up. Suggested order across
-them: PB1 (1–2), PB2 (1–3), PB4 (1–3), then dmabuf. (PB2 (1–3) done
-2026-11-29 on `perf-pan`; see PB2.) (PB3, idle, was
+them: PB1 (1–2), PB2 (1–3), PB4 (1–3), then dmabuf. (PB2 (1–3) and
+the exact-scale raster done 2026-11-29 on `perf-pan`; see PB1 and PB2.) (PB3, idle, was
 fixed on `perf-idle`: idle 0.9 % vs Chrome's 0.6 %, still 0.2 % vs 0.3 %,
 run 46026446381; the story is in PLAN.md's Handoff.)
 
@@ -45,7 +45,7 @@ memory below Firefox and GNOME Web.
 
 ---
 
-## PB1. Video: the main process burns 5–8× Chrome's CPU 🔴 (now 3.7×)
+## PB1. Video: the main process burns 5–8× Chrome's CPU 🟡 (now 3.0–3.4×)
 
 **Seen.** Video with the card filling the 1920×1080 window:
 
@@ -133,8 +133,20 @@ the board under the page rasterized; video-h264 **136 % vs Chrome's
 37 % (3.7×)** in run 46245875400 (EPYC 9V74), render 10.4 ms a frame
 (was 17–18.6).
 
+**Then the exact-scale raster** (branch `perf-pan`, owner: "go with B,
+exact scale first"): `page_scale_for` is the zoom itself (0.25–2, 0.25
+being Chromium's smallest page zoom), not quarter steps, and each card is
+drawn moved by under half a pixel so its page is on whole pixels
+(`drawing.rs`); `page_copy_from` accepts a texture up to 1.5 px off its
+rect (a card's CSS height is rounded). The bench's video card is now
+copied (59.5 Mpx a second): **video-h264 112 % vs Chrome's 33 % (3.4×),
+vp9 122 % vs 40 % (3.0×)**, render 7.2–7.5 ms a frame, run 46256431149
+(Xeon 6975P-C). Cost: each new resting zoom re-rasters the live pages
+once, and a card resized off the default width is still scaled (one
+raster scale for all cards: Chromium shares page zoom per site).
+
 **Next to try.**
-1. **Copy a page shown at 1:1 instead of shading it.** When a page quad's
+1. ✅ *Done (above).* **Copy a page shown at 1:1 instead of shading it.** When a page quad's
    colour is white, its rect equals its texture size × `extent`, and its
    position is on whole pixels (snap within 0.01 px), copy the texture
    into `cover()`'s hole with `copy_texture_to_texture` (same
@@ -194,7 +206,7 @@ Measured locally (iGPU, half screen, 2 runs each): video skipped 16/s →
 total 1.15 → 0.85 %. The CI ratio (6.7×) is
 software rendering; users with a GPU see ~1.6×.
 
-## PB2. Panning the board costs 3.5 cores 🟡 (now 2.1)
+## PB2. Panning the board costs 3.5 cores 🟢 (now 1.5–1.8)
 
 **Seen.** `pan`: 348 % CPU, 345 % of it in the main process; 46 fps
 presented, 19.5 ms a frame, 90 % of the time in the renderer, 0 partial
@@ -253,15 +265,18 @@ Memory +17 MB (the depth buffer is 8 MB at 1920×1080). Video-h264 went
 to 136 % vs Chrome's 37 % in the same job (**3.7×**, was 6.7×; run
 46245875400, see PB1).
 
+**Then the exact-scale raster** (owner chose it over the 30 fps cap; see
+PB1): every page on screen is copied during the pan (119 Mpx a second,
+none shaded). Pan **150 %** (EPYC 9V74, run 46256431149, 7.0 ms a
+frame) and **176 %** (EPYC 7763, run 46257355086, 8.1 ms), at 63 frames
+a second; no run landed on `master`'s Xeon. Against 332 % there: the
+goal (≤ 175 %) is met or within a point, depending on the runner.
+
 **Next to try.**
-1. **Pages are most of what is left** (~5 ms of the 8.8): a scaled page
-   is sampled bilinearly per pixel. The exact-scale raster (PB1, owner's
-   call) would make settled cards copies; otherwise nearest sampling
-   while moving.
-2. **Cap motion at 30 fps on a CPU adapter** (owner's call,
-   `DeviceType::Cpu`): the pan now gets every frame it's given, so the
-   cap would nearly halve it (≤ 175 % at once).
-3. **Not now:** scrolling the last frame and drawing only the strips a
+1. **Cap motion at 30 fps on a CPU adapter** (owner's call,
+   `DeviceType::Cpu`), only if the goal needs a margin: it would about
+   halve what is left, at the cost of smoothness without a GPU.
+2. **Not now:** scrolling the last frame and drawing only the strips a
    pan exposes. It needs the board drawn apart from the overlays, and the
    window-fixed gradient and grain changed.
 

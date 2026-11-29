@@ -1575,6 +1575,18 @@ software-rendering numbers come only from CI. **Next up:** the owner
 merges `perf-pan`; PB2's goal (≤ 175 %) wants one of the owner's calls
 in BUGS.md PB2 (30 fps cap on a CPU adapter, or exact-scale raster);
 else PB4's memory breakdown.
+Then (same day), offered A (30 fps cap on a CPU adapter) or B (exact-scale
+raster) in detail, owner: "go with B, exact scale first". `page_scale_for`
+is the zoom itself (0.25–2; the 0.5 floor would have kept the bench's
+zoomed-out board scaled), each card is drawn snapped to whole pixels, and
+the copy takes a texture 1.5 px off its rect. Measured: pan 150 % (EPYC
+9V74) / 176 % (EPYC 7763), every page copied; video-h264 3.4×, vp9 3.0×
+Chrome (Xeon). Verified: tests (new `pages_raster_at_the_zoom_itself`),
+clippy, headless-sway run (pages copied while panning, Solo; focused-card
+screenshot sharper, edges right). Not checked: how often zooming by
+wheel re-rasters in real use (each rest at a new zoom does, once).
+**Next up:** the owner merges `perf-pan`; then PB4's memory breakdown,
+or dmabuf (PB1 (4)) for GPU users.
 
 **Session before:** 2026-11-28 (fifty-seventh): **address-bar
 suggestions**, asked by the owner (Ctrl+L / Ctrl+T showed nothing under
@@ -2042,8 +2054,8 @@ Open problems waiting for a decision or a session. Move an entry into its
 milestone when it is taken up, and delete it here when it is fixed.
 
 - **Performance against other browsers** (CI bench, 2026-11-27; idle
-  fixed since, video and panning cut on 2026-11-29): video 3.7× Chrome's
-  CPU, panning 2.1 cores, ~150 MB more memory. Evidence, causes and what to try: [BUGS.md](BUGS.md) (PB1–PB4).
+  fixed since, video and panning cut on 2026-11-29): video 3.0–3.4×
+  Chrome's CPU, panning 1.5–1.8 cores, ~150 MB more memory. Evidence, causes and what to try: [BUGS.md](BUGS.md) (PB1–PB4).
 
 ## 8. Future ideas
 

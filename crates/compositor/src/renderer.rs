@@ -116,6 +116,8 @@ pub struct Renderer {
     /// The last frame presented was laid out differently from the one shown
     /// before it (not only page pixels changed): something may be moving.
     pub relaid: bool,
+    /// EXPERIMENT: leave out a group (1 bg, 2 shadows, 3 fills and rings, 4 pages, 5 text).
+    pub skip: u8,
     /// Of `presented`, the frames redrawn only where page pixels changed.
     pub partial: u64,
     /// Page pixel bytes handed to the GPU, and the time spent in
@@ -413,6 +415,7 @@ impl Renderer {
             copied_px: 0,
             plain_px: 0,
             relaid: true,
+            skip: 0,
             partial: 0,
             uploaded: 0,
             render_time: std::time::Duration::ZERO,
@@ -686,6 +689,14 @@ impl Renderer {
                         clip: ALL,
                     },
                 };
+                let skip = self.skip;
+                let gone = match q.shape {
+                    Shape::Shadow { .. } => skip == 2,
+                    Shape::Rect { .. } | Shape::RoundBottom { .. } | Shape::Ring { .. } => skip == 3 && tex.is_none(),
+                    Shape::Page { .. } => skip == 4,
+                    Shape::Segment { .. } => false,
+                };
+                let inst = if gone { Instance { a: [-10.0, -10.0, 0.0, 0.0], params: [0.0, 0.0, 0.0, 0.0], ..inst } } else { inst };
                 let at = depth.quads[first.len()];
                 let inst = Instance { uv: [inst.uv[0], inst.uv[1], inst.uv[2], at], ..inst };
                 let idx = instances.len() as u32;
@@ -840,7 +851,7 @@ impl Renderer {
         }
         let quads: Vec<_> = layers.iter().flat_map(|l| &l.quads).collect();
         let mut marks: Vec<(Instance, [u32; 4], Inside, Option<u64>)> = Vec::new();
-        for (inst, hole) in occluders(layers, area) {
+        for (inst, hole) in occluders(layers, area).into_iter().filter(|_| self.skip != 4) {
             let q = quads[inst as usize];
             let inst = first[inst as usize];
             let key = q.texture.filter(|k| self.pages.contains_key(k));
@@ -926,7 +937,9 @@ impl Renderer {
                 pass.set_scissor_rect(x, y, w, h);
                 pass.set_bind_group(1, &self.white, &[]);
                 pass.set_pipeline(&self.bg_pipeline);
-                pass.draw(0..3, 0..1);
+                if self.skip != 1 {
+                    pass.draw(0..3, 0..1);
+                }
                 for (i, lb) in batches.iter().enumerate() {
                     if let (Some(buf), false) = (&instance_buf, lb.is_empty()) {
                         // Text binds its own group 0: set the globals again.
@@ -939,7 +952,7 @@ impl Renderer {
                             pass.draw(0..4, range.clone());
                         }
                     }
-                    if !layers[i].texts.is_empty()
+                    if !layers[i].texts.is_empty() && self.skip != 5
                         && let Err(e) = self.text_layers[i].render(&self.atlas, &self.text_viewport, &mut pass) {
                             log::warn!("text render failed: {e}");
                         }

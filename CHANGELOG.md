@@ -28,6 +28,10 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   list of gaps against other browsers, is removed (kept in git).
 - `docs/PLAN.md` rewritten short: done milestones first, then the open
   ones (M10, M14, M17); the detailed logs stay in git.
+- **A website** at <https://ayushkr2003.github.io/trailboard/>, built
+  from the orphan `website` branch. The benchmark no longer publishes its
+  chart there: each run's results are in its summary and on the `bench`
+  branch.
 
 ## [0.3.0] - 2026-11-29
 

@@ -80,6 +80,17 @@ keycodes. Prefer the script runner. Move the pointer with
 
 Kill the app with `pkill -x trailboard`, never `pkill -f`, which matches your own shell.
 
+## Branches and GitHub Pages
+
+- `master`: the app. `release`: pushing to it publishes a release.
+- `cef-build`, `bench`, `website`: orphan branches with their own tools and CI
+  (the media engine build, the benchmark, the website).
+- GitHub Pages (<https://ayushkr2003.github.io/trailboard/>) serves only the
+  website, from the `website` branch (`site/`, deployed by its
+  `.github/workflows/pages.yml`). No other branch or workflow may deploy to
+  Pages or upload a Pages artifact; the github-pages environment allows only
+  `website`. Benchmark results go to the run summary and the `bench` branch.
+
 ## Machine constraints
 
 - 7.6 GB RAM, Intel iGPU, and `/tmp` is a RAM-backed tmpfs. Keep large files

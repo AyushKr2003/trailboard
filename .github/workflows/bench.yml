@@ -3,7 +3,7 @@ name: Bench
 # Trailboard against other browsers, on one runner. The same file is on
 # master and on bench: a push to master measures that commit; a push to bench
 # (the tools) measures master. Tools and results live on the bench branch
-# (results/, and the GitHub Pages chart); see its README.md.
+# (results/); each run's table is in its summary. See the branch's README.md.
 
 on:
   push:
@@ -30,7 +30,7 @@ on:
         description: "Seconds measured"
         default: "30"
       save:
-        description: "Save the results and update the chart"
+        description: "Save the results"
         type: boolean
         default: true
 
@@ -40,8 +40,6 @@ concurrency:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 env:
   # A push to master measures that commit; a manual run measures -f ref
@@ -188,7 +186,7 @@ jobs:
         run: |
           cat rows/*.jsonl > new.jsonl
           set +e
-          python3 bench/report.py new.jsonl --results bench/results --pages pages-out
+          python3 bench/report.py new.jsonl --results bench/results
           echo "regressed=$([ $? -eq 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Save the results
         if: env.SAVE == 'true'
@@ -199,26 +197,9 @@ jobs:
           git add results
           git commit -m "results: trailboard ${{ needs.build.outputs.sha }} (run ${{ github.run_id }})" || exit 0
           for i in 1 2 3; do git pull --rebase -q origin bench && git push -q origin HEAD:bench && break; sleep 5; done
-      - uses: actions/upload-pages-artifact@v3
-        if: env.SAVE == 'true'
-        with: { path: pages-out }
-
-  pages:
-    needs: report
-    if: always() && needs.report.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.save)
-    runs-on: ubuntu-24.04
-    # Pages must be set to "GitHub Actions" in the repository settings; until
-    # then (or if the branch may not deploy) the results are still saved.
-    continue-on-error: true
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
 
   verdict:
-    needs: [report, pages]
+    needs: report
     if: always() && needs.report.result == 'success'
     runs-on: ubuntu-24.04
     steps:

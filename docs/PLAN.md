@@ -66,7 +66,7 @@ app (trailboard)  winit window · input · omnibox · chrome UI · main loop
 | ✅ | M13 Full media support | Our own media CEF (release `cef-156.0.26-media`, `install-cef.sh --codecs`): H.264, AAC, HEVC through VA-API; media controls (`,` keys, `:media`); page full screen as Solo; Widevine (software level) |
 | ✅ | M15 Custom trails | Join any card to any trail and cut one out: a named, coloured trail is a group of any cards |
 | ✅ | M16 Lighter and quieter | Wait-not-poll main loop, partial frames, depth-tested drawing, 1:1 page copies at exact raster scale, wgpu memory in small blocks, Vulkan first, `malloc_trim` when quiet |
-| ✅ | M16b Benchmark in CI | Orphan `bench` branch: every push to `master` measures Trailboard against reference browsers; results, a Pages chart and a regression check |
+| ✅ | M16b Benchmark in CI | Orphan `bench` branch: every push to `master` measures Trailboard against reference browsers; results, a table in each run's summary and a regression check (the Pages chart was dropped 2026-11-29: Pages now serves the website) |
 
 **Where M16 ended** (closed by the owner, 2026-11-29; CI, Trailboard ÷
 Chrome in the same job): idle 0.9 % vs 0.6 %, still 0.2 % vs 0.3 %;

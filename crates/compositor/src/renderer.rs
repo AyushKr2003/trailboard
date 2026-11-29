@@ -11,7 +11,7 @@ use glyphon::{
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
-use crate::{clamp_px, depths, ring_bands, frame_key, occluders, page_copy_from, page_plain, scissor_px, screen_damage, union_px, Background, Layer, Shape, LINE};
+use crate::{clamp_px, cut_px, cut_quad, depths, intersect_px, ring_bands, frame_key, occluders, page_copy_from, page_plain, scissor_px, screen_damage, union_px, Background, Layer, Shape, LINE};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 /// The depth buffer: nearer for what is drawn later ([`depths`]), so an
@@ -636,8 +636,13 @@ impl Renderer {
         // All instances in one buffer; per-layer batches split by texture.
         let mut instances: Vec<Instance> = Vec::new();
         let mut batches: Vec<Vec<(std::ops::Range<u32>, Option<u64>)>> = Vec::with_capacity(layers.len());
-        // Each quad's first instance (an outline is drawn as up to four).
-        let mut first: Vec<u32> = Vec::new();
+        // Each quad's instance, whole (it may be drawn in parts).
+        let mut whole: Vec<Instance> = Vec::new();
+        // The insides of opaque pages, over the whole window: nothing drawn
+        // before one shows there (`render` marks them in the depth buffer
+        // below), so what lies under one is drawn round it.
+        let occ = occluders(layers, [0, 0, self.config.width, self.config.height]);
+        let screen = (self.config.width, self.config.height);
         for layer in layers {
             let mut lb: Vec<(std::ops::Range<u32>, Option<u64>)> = Vec::new();
             for q in &layer.quads {
@@ -686,13 +691,25 @@ impl Renderer {
                         clip: ALL,
                     },
                 };
-                let at = depth.quads[first.len()];
-                let inst = Instance { uv: [inst.uv[0], inst.uv[1], inst.uv[2], at], ..inst };
+                let n = whole.len() as u32;
+                let inst = Instance { uv: [inst.uv[0], inst.uv[1], inst.uv[2], depth.quads[n as usize]], ..inst };
+                whole.push(inst);
                 let idx = instances.len() as u32;
-                first.push(idx);
-                match q.shape {
-                    Shape::Ring { rect, radius, width } => instances.extend(ring_bands(rect, radius, width).into_iter().map(|clip| Instance { clip, ..inst })),
-                    _ => instances.push(inst),
+                // A plain page's own inside is drawn with its mark: its quad
+                // draws only its corners and edge.
+                let own = tex.is_some() && page_plain(&q.shape, q.color);
+                let parts = match q.shape {
+                    Shape::Ring { rect, radius, width } => Some(ring_bands(rect, radius, width)),
+                    Shape::Segment { .. } => None,
+                    _ => {
+                        let m = inst.params[2].max(0.0) + 1.0;
+                        let ext = [inst.a[0] - m, inst.a[1] - m, inst.a[2] + 2.0 * m, inst.a[3] + 2.0 * m];
+                        cut_quad(ext, occ.iter().filter(|o| o.0 > n || (o.0 == n && own)).map(|o| o.1), screen)
+                    }
+                };
+                match parts {
+                    Some(parts) => instances.extend(parts.into_iter().map(|clip| Instance { clip, ..inst })),
+                    None => instances.push(inst),
                 }
                 let end = instances.len() as u32;
                 match lb.last_mut() {
@@ -839,10 +856,18 @@ impl Renderer {
             Shaded,
         }
         let quads: Vec<_> = layers.iter().flat_map(|l| &l.quads).collect();
+        // The background is drawn round the largest.
+        let mut bg_hole = [0u32; 4];
         let mut marks: Vec<(Instance, [u32; 4], Inside, Option<u64>)> = Vec::new();
-        for (inst, hole) in occluders(layers, area) {
+        for &(inst, hole) in &occ {
+            let hole = intersect_px(hole, area);
+            if hole[2] == 0 || hole[3] == 0 {
+                continue;
+            }
+            if hole[2] * hole[3] > bg_hole[2] * bg_hole[3] {
+                bg_hole = hole;
+            }
             let q = quads[inst as usize];
-            let inst = first[inst as usize];
             let key = q.texture.filter(|k| self.pages.contains_key(k));
             let page = key.and_then(|k| self.pages.get(&k));
             let px = hole[2] as u64 * hole[3] as u64;
@@ -864,12 +889,11 @@ impl Renderer {
             // In front of its own quad when it is done, just behind it when
             // the quad still shades it; either way in front of everything
             // drawn before.
-            let at = instances[inst as usize].uv[3] + match inside {
+            let at = whole[inst as usize].uv[3] + match inside {
                 Inside::Shaded => depth.step * 0.5,
                 _ => -depth.step * 0.25,
             };
-            let mut mark = instances[inst as usize];
-            mark.uv[3] = at;
+            let mark = Instance { uv: [whole[inst as usize].uv[0], whole[inst as usize].uv[1], whole[inst as usize].uv[2], at], ..whole[inst as usize] };
             marks.push((mark, hole, inside, key));
         }
         let copied = marks.iter().any(|m| matches!(m.2, Inside::Copied));
@@ -926,7 +950,12 @@ impl Renderer {
                 pass.set_scissor_rect(x, y, w, h);
                 pass.set_bind_group(1, &self.white, &[]);
                 pass.set_pipeline(&self.bg_pipeline);
-                pass.draw(0..3, 0..1);
+                let strips = if bg_hole[2] > 0 { cut_px(area, bg_hole) } else { vec![area] };
+                for [x, y, w, h] in strips {
+                    pass.set_scissor_rect(x, y, w, h);
+                    pass.draw(0..3, 0..1);
+                }
+                pass.set_scissor_rect(x, y, w, h);
                 for (i, lb) in batches.iter().enumerate() {
                     if let (Some(buf), false) = (&instance_buf, lb.is_empty()) {
                         // Text binds its own group 0: set the globals again.

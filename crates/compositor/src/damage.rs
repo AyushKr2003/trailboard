@@ -181,6 +181,35 @@ pub(crate) fn intersect_px(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
     [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
 }
 
+/// `area` without `hole` (inside it), as the strips above, below, left and
+/// right of it; together with `hole` they cover `area` once.
+pub(crate) fn cut_px(area: [u32; 4], hole: [u32; 4]) -> Vec<[u32; 4]> {
+    let [ax, ay, aw, ah] = area;
+    let [hx, hy, hw, hh] = hole;
+    [
+        [ax, ay, aw, hy - ay],
+        [ax, hy + hh, aw, ay + ah - (hy + hh)],
+        [ax, hy, hx - ax, hh],
+        [hx + hw, hy, ax + aw - (hx + hw), hh],
+    ]
+    .into_iter()
+    .filter(|r| r[2] > 0 && r[3] > 0)
+    .collect()
+}
+
+/// What is left to draw of a quad covering `ext` (screen px: x, y, w, h)
+/// once the hole hiding the most of it is cut out (`holes`: those of the
+/// opaque pages drawn over it): the strips round that hole, cut to the
+/// screen. `None`: no hole hides [`COVER_MIN`] of it, draw it whole. A
+/// shadow or a card's fill under its own page, or a page under another,
+/// then isn't even rasterized there; the depth test would only have
+/// skipped shading it.
+pub(crate) fn cut_quad(ext: [f32; 4], holes: impl Iterator<Item = [u32; 4]>, screen: (u32, u32)) -> Option<Vec<[f32; 4]>> {
+    let e = scissor_px(Rect::new(ext[0], ext[1], ext[2], ext[3]), screen.0, screen.1);
+    let best = holes.map(|h| intersect_px(h, e)).max_by_key(|h| h[2] * h[3])?;
+    (best[2] * best[3] >= COVER_MIN).then(|| cut_px(e, best).into_iter().map(|r| r.map(|v| v as f32)).collect())
+}
+
 /// The parts of a rounded outline's rect (x, y, w, h) worth shading: four
 /// bands along its edges, each as deep as the corner or the line (and the
 /// pixel of anti-aliasing round it). The middle would only give nothing
@@ -413,6 +442,23 @@ mod tests {
         let area: f32 = bands.iter().map(|b| b[2] * b[3]).sum();
         assert_eq!(area, 404.0 * 304.0 - 384.0 * 284.0, "the whole edge, once, and no middle");
         assert_eq!(ring_bands(Rect::new(0.0, 0.0, 30.0, 20.0), 8.0, 1.0).len(), 1, "small: whole");
+    }
+
+    #[test]
+    fn a_quad_under_a_page_is_drawn_round_it() {
+        let screen = (1000, 800);
+        let hole = [104, 54, 392, 292];
+        // A shadow 20 px past a card: four strips round the page's inside.
+        let strips = cut_quad([79.0, 29.5, 442.0, 342.0], [hole].into_iter(), screen).expect("cut");
+        assert_eq!(strips, vec![[79.0, 29.0, 442.0, 25.0], [79.0, 346.0, 442.0, 26.0], [79.0, 54.0, 25.0, 292.0], [496.0, 54.0, 25.0, 292.0]]);
+        let drawn: f32 = strips.iter().map(|r| r[2] * r[3]).sum();
+        assert_eq!(drawn, 442.0 * 343.0 - 392.0 * 292.0, "everything but the hole, once");
+        // The largest overlap is cut; a small one isn't worth it.
+        assert!(cut_quad([0.0, 0.0, 300.0, 300.0], [[280, 280, 50, 50]].into_iter(), screen).is_none());
+        assert!(cut_quad([0.0, 0.0, 300.0, 300.0], std::iter::empty(), screen).is_none());
+        // Off screen: nothing to draw.
+        assert_eq!(cut_quad([-500.0, 0.0, 100.0, 100.0], [hole].into_iter(), screen), None);
+        assert_eq!(cut_px([0, 0, 100, 80], [0, 0, 100, 80]), Vec::<[u32; 4]>::new());
     }
 
     #[test]

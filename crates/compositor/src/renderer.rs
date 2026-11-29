@@ -157,6 +157,13 @@ pub(crate) const COVER_MIN: u32 = 64 * 64;
 /// (the canvas copy would cost every frame), so the canvas waits for a pause.
 pub(crate) const MOTION_GAP: std::time::Duration = std::time::Duration::from_millis(100);
 
+/// wgpu's memory blocks. Its default (`Performance`) sub-allocates from
+/// 128–256 MB blocks that it keeps; on an integrated GPU, or a software
+/// driver, that memory is the system's: 262 MB for two cards at 1080p,
+/// against 94 MB with 4–16 MB blocks (BUGS.md PB4). A page texture (8 MB
+/// at 1080p) larger than a block gets memory of its own, freed with it.
+const MEMORY: wgpu::MemoryHints = wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: (4 << 20)..(16 << 20) };
+
 impl Renderer {
     /// `display` is cloned into each instance tried.
     pub async fn new(
@@ -204,7 +211,7 @@ impl Renderer {
         let (surface, adapter) = found?;
         log::info!("GPU adapter: {:?}", adapter.get_info());
         let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
+            .request_device(&wgpu::DeviceDescriptor { memory_hints: MEMORY, ..Default::default() })
             .await
             .map_err(|e| e.to_string())?;
 

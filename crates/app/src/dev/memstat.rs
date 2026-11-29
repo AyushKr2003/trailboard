@@ -31,16 +31,24 @@ pub fn summary() -> String {
 
 /// Pss in KiB by what a mapping holds: CEF, the GPU drivers, malloc's
 /// main heap, other anonymous memory (malloc's other arenas and large
-/// blocks, GPU buffers kept in system memory), our own binary, the rest
-/// (other libraries, fonts, stacks).
+/// blocks), shared memory (memfd, shm: a software Vulkan driver's
+/// textures and the window's buffers), our own binary, the rest (other
+/// libraries, fonts, stacks); and the rest's three largest by name.
 #[derive(Debug, Default, PartialEq)]
 struct Groups {
     cef: u64,
     gpu: u64,
     heap: u64,
     anon: u64,
+    shared: u64,
     app: u64,
     other: u64,
+    top: Vec<(String, u64)>,
+}
+
+/// Is this mapping shared memory (memfd, POSIX or System V shm)?
+fn is_shared(path: &str) -> bool {
+    path.starts_with("/memfd:") || path.starts_with("/dev/shm/") || path.starts_with("/SYSV") || path == "/drm"
 }
 
 /// Is this mapped file part of a graphics driver (Vulkan, GL, DRM)?
@@ -56,11 +64,14 @@ fn is_gpu(path: &str) -> bool {
 fn groups(text: &str, exe: &str) -> Groups {
     let mut g = Groups::default();
     let mut slot = 0;
+    let mut name = String::new();
+    let mut others: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
     for line in text.lines() {
         let mut f = line.split_whitespace();
         let first = f.next().unwrap_or("");
         if first.contains('-') && first.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
             let path = f.nth(4).unwrap_or("");
+            name = path.rsplit('/').next().unwrap_or(path).to_string();
             slot = if path.ends_with("/libcef.so") {
                 0
             } else if is_gpu(path) {
@@ -69,22 +80,31 @@ fn groups(text: &str, exe: &str) -> Groups {
                 2
             } else if path.is_empty() {
                 3
-            } else if path == exe {
+            } else if is_shared(path) {
                 4
-            } else {
+            } else if path == exe {
                 5
+            } else {
+                6
             };
         } else if first == "Pss:" {
             let kib: u64 = f.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-            *[&mut g.cef, &mut g.gpu, &mut g.heap, &mut g.anon, &mut g.app, &mut g.other][slot] += kib;
+            *[&mut g.cef, &mut g.gpu, &mut g.heap, &mut g.anon, &mut g.shared, &mut g.app, &mut g.other][slot] += kib;
+            if slot == 6 {
+                *others.entry(name.clone()).or_default() += kib;
+            }
         }
     }
+    let mut top: Vec<_> = others.into_iter().collect();
+    top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    top.truncate(3);
+    g.top = top;
     g
 }
 
-/// "mem: pss 236.1 MiB = cef 83.0 gpu 25.3 heap 45.2 anon 37.7 app 15.2
-/// other 29.7; malloc in use 60.1 free 20.3 mmapped 2.0", for
-/// `TRAILBOARD_PERF`.
+/// "mem: pss 236.1 MiB = cef 83.0 gpu 25.3 heap 45.2 anon 37.7 shared 0.8
+/// app 15.2 other 28.9 (libgtk-3.so.0 3.0, …); malloc in use 60.1 free
+/// 20.3 mmapped 2.0", for `TRAILBOARD_PERF`.
 pub fn breakdown() -> String {
     let exe = std::fs::read_link("/proc/self/exe").map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let g = match std::fs::read_to_string("/proc/self/smaps") {
@@ -92,13 +112,14 @@ pub fn breakdown() -> String {
         Err(e) => return format!("mem: unreadable ({e})"),
     };
     let m = |k: u64| k as f64 / 1024.0;
-    let total = g.cef + g.gpu + g.heap + g.anon + g.app + g.other;
+    let total = g.cef + g.gpu + g.heap + g.anon + g.shared + g.app + g.other;
+    let top: Vec<String> = g.top.iter().map(|(n, k)| format!("{n} {:.1}", m(*k))).collect();
     // SAFETY: mallinfo2 only reads glibc's own counters.
     let mi = unsafe { libc::mallinfo2() };
     let b = |x: usize| x as f64 / (1024.0 * 1024.0);
     format!(
-        "mem: pss {:.1} MiB = cef {:.1} gpu {:.1} heap {:.1} anon {:.1} app {:.1} other {:.1}; malloc in use {:.1} free {:.1} mmapped {:.1}",
-        m(total), m(g.cef), m(g.gpu), m(g.heap), m(g.anon), m(g.app), m(g.other),
+        "mem: pss {:.1} MiB = cef {:.1} gpu {:.1} heap {:.1} anon {:.1} shared {:.1} app {:.1} other {:.1} ({}); malloc in use {:.1} free {:.1} mmapped {:.1}",
+        m(total), m(g.cef), m(g.gpu), m(g.heap), m(g.anon), m(g.shared), m(g.app), m(g.other), top.join(", "),
         b(mi.uordblks), b(mi.fordblks), b(mi.hblkhd)
     )
 }
@@ -126,12 +147,23 @@ Pss:                 300 kB
 Pss:                  70 kB
 7f50-7f60 r--p 00000000 08:01 17 /usr/lib/libc.so.6
 Pss:                   9 kB
+7f60-7f70 rw-s 00000000 00:01 18 /memfd:lavapipe (deleted)
+Pss:                8000 kB
 7ffd-7ffe rw-p 00000000 00:00 0 [stack]
 Pss:                   1 kB
 ";
         assert_eq!(
             groups(text, "/usr/bin/trailboard"),
-            Groups { cef: 1000, gpu: 234, heap: 500, anon: 300, app: 70, other: 10 }
+            Groups {
+                cef: 1000,
+                gpu: 234,
+                heap: 500,
+                anon: 300,
+                shared: 8000,
+                app: 70,
+                other: 10,
+                top: vec![("libc.so.6".into(), 9), ("[stack]".into(), 1)]
+            }
         );
     }
 

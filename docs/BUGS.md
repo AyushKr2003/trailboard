@@ -7,7 +7,8 @@ first is the biggest gap. Move an entry into its milestone in
 
 **Research:** 2026-11-27, against the code at `3053e6f`; each PB's
 "Next to try" is in the order to take it up. Suggested order across
-them: PB1 (1–2), PB2 (1–3), PB4 (1–3), then dmabuf. (PB3, idle, was
+them: PB1 (1–2), PB2 (1–3), PB4 (1–3), then dmabuf. (PB2 (1–3) done
+2026-11-29 on `perf-pan`; see PB2.) (PB3, idle, was
 fixed on `perf-idle`: idle 0.9 % vs Chrome's 0.6 %, still 0.2 % vs 0.3 %,
 run 46026446381; the story is in PLAN.md's Handoff.)
 
@@ -44,7 +45,7 @@ memory below Firefox and GNOME Web.
 
 ---
 
-## PB1. Video: the main process burns 5–8× Chrome's CPU 🔴 (now 5.7–6.7×)
+## PB1. Video: the main process burns 5–8× Chrome's CPU 🔴 (now 3.7×)
 
 **Seen.** Video with the card filling the 1920×1080 window:
 
@@ -126,6 +127,12 @@ of video and pan look as before. About a fifth off our drawing; the
 ≤ 2× goal needs the page not shaded at all, so the exact-scale question
 (above) is the next lever, then dmabuf on a GPU.
 
+**Then PB2's overdraw cuts** (branch `perf-pan`, 2026-11-29): the
+card's outline was shaded over the whole window every video frame, and
+the board under the page rasterized; video-h264 **136 % vs Chrome's
+37 % (3.7×)** in run 46245875400 (EPYC 9V74), render 10.4 ms a frame
+(was 17–18.6).
+
 **Next to try.**
 1. **Copy a page shown at 1:1 instead of shading it.** When a page quad's
    colour is white, its rect equals its texture size × `extent`, and its
@@ -187,7 +194,7 @@ Measured locally (iGPU, half screen, 2 runs each): video skipped 16/s →
 total 1.15 → 0.85 %. The CI ratio (6.7×) is
 software rendering; users with a GPU see ~1.6×.
 
-## PB2. Panning the board costs 3.5 cores 🔴
+## PB2. Panning the board costs 3.5 cores 🟡 (now 2.1)
 
 **Seen.** `pan`: 348 % CPU, 345 % of it in the main process; 46 fps
 presented, 19.5 ms a frame, 90 % of the time in the renderer, 0 partial
@@ -204,23 +211,57 @@ the whole card plus its blur), the card's frame fill, then the page.
 `cover()` cuts the background out under the single largest opaque page
 only.
 
+**Measured per group (2026-11-29, branch `perf-pan`).** Instead of
+timestamp queries, a throwaway commit left one group out every 4 s of
+the pan, its perf line saying which (`skip N`); the change in ms a frame
+is that group's cost. On `master` (run 46242460335, 15.1 ms a frame):
+background 0.9, shadows 2.6, card fills and outlines **5.1**, pages
+**5.5**, text ~0. The outlines were the surprise: a card's hairline was
+one quad over the whole card, shaded everywhere to give nothing inside,
+and drawn after the page, so nothing could hide it.
+
+**Done (branch `perf-pan`).**
+1. **A depth buffer for what opaque pages hide.** Every opaque page's
+   inside (`damage::occluders`, all of them, not only `cover()`'s
+   largest) is marked in a `Depth32Float` buffer before the frame is
+   drawn; every draw has a depth, nearer as it comes
+   (`damage::depths`), tested `Less`. A plain page's inside is drawn
+   by `fs_page` as it is marked (the old opaque-page pipeline, now for
+   every plain page), a 1:1 one is copied in first; any other is marked
+   just behind its own quad, which shades it. Text takes its layer's
+   depth (glyphon's `prepare_with_depth`).
+2. **Outlines along their edges.** Each instance has a clip rect the
+   vertex shader clamps the quad to; a `Ring` is drawn as four bands
+   (`damage::ring_bands`), as deep as its corner.
+3. **What lies under a page is drawn round it.** A second breakdown
+   (run 46245235176) showed the depth test alone left shadows at 4.4 ms
+   and the background at 2.2: llvmpipe skips shading there but still
+   rasterizes and tests every pixel. So a quad under a later opaque page
+   (a shadow, the card's fill, a page beneath) is drawn as the strips
+   round that page's inside (`damage::cut_quad`), a plain page's own
+   quad only round its corners and edge, and the background round the
+   largest page (as `cover()` did).
+
+Screenshots of overlapping cards, a focused card, a pan and Solo (a
+headless sway, against `master`): the same to within 2 levels on a few
+hundred pixels along outlines.
+
+**Measured** (same CPU model, Xeon 6975P-C): pan **332 % → 209 %**
+(master run 46246794247 vs 46247632148), **17.1 → 8.8 ms a frame**,
+while presenting 63 frames a second instead of 50 (all the pan gives).
+Memory +17 MB (the depth buffer is 8 MB at 1920×1080). Video-h264 went
+to 136 % vs Chrome's 37 % in the same job (**3.7×**, was 6.7×; run
+46245875400, see PB1).
+
 **Next to try.**
-1. **Measure per group with timestamp queries** (wgpu
-   `TIMESTAMP_QUERY`, which lavapipe has) in `TRAILBOARD_PERF`:
-   background, shadows, pages, text. Better than `perf record`, which
-   can't name llvmpipe's JIT code.
-2. **Cut overdraw.** Shadows as a ring round the card (no interior: it is
-   under the opaque page); the frame fill only where the page doesn't
-   cover (the label strip); the background cut out under every opaque
-   page, not only the largest.
-3. **An opaque-page pipeline** for scaled pages: no blending, no SDF, no
-   branches, one sample; the rounded edges stay with the general shader
-   as in PB1 (1). Mesa's llvmpipe has a linear 2D fast path (2–3× for
-   blits) that only engages for simple shaders without depth; whether
-   lavapipe reaches it is unknown, so measure it rather than count on it.
-4. **Last, owner's call:** cap motion at 30 fps when the adapter is a CPU
-   one (`DeviceType::Cpu`); it reaches only 46 fps now.
-5. **Not now:** scrolling the last frame and drawing only the strips a
+1. **Pages are most of what is left** (~5 ms of the 8.8): a scaled page
+   is sampled bilinearly per pixel. The exact-scale raster (PB1, owner's
+   call) would make settled cards copies; otherwise nearest sampling
+   while moving.
+2. **Cap motion at 30 fps on a CPU adapter** (owner's call,
+   `DeviceType::Cpu`): the pan now gets every frame it's given, so the
+   cap would nearly halve it (≤ 175 % at once).
+3. **Not now:** scrolling the last frame and drawing only the strips a
    pan exposes. It needs the board drawn apart from the overlays, and the
    window-fixed gradient and grain changed.
 

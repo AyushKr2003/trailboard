@@ -120,6 +120,13 @@ log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   cheaper without a GPU (software rendering), the same pixels. A page
   shown scaled has its inside drawn by a plain, unblended shader, also
   the same pixels for less work.
+- **Panning and video cost less without a GPU.** What lies under a page
+  (the board, shadows, the card's own fill, cards beneath) is no longer
+  drawn there at all, for every page in view rather than only the
+  largest, and a card's outline is drawn along its edges rather than
+  over the whole card. The same pixels; on the CI runner (software
+  rendering) a pan frame costs half as much (panning 3.3 → 2.1 cores)
+  and a full-window video 3.7× Chrome's CPU instead of 6.7×.
 - Docs: `docs/BUGS.md` now holds the researched next steps for each gap
   (a 1:1 page drawn as a copy, overdraw cuts, a memory breakdown, the
   `cef` crate's dmabuf import).

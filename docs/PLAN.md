@@ -1553,7 +1553,30 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2026-11-28 (fifty-seventh): **address-bar
+**Last session:** 2026-11-29 (fifty-eighth): **PB2, panning's
+overdraw** (BUGS.md), owner: "work on the bugs.md file … I am using this
+pc so maybe headless", then "go". Branch `perf-pan` (pushed, not
+merged). A throwaway commit left one draw group out every 4 s of the CI
+pan to price each (outlines over whole cards were 5 ms of 15). Then: a
+depth buffer marks every opaque page's inside first (`damage::occluders`,
+`depths`), so what lies beneath is never shaded; outlines drawn as four
+edge bands (`ring_bands`, a per-instance clip rect); and what lies under a
+page drawn as strips round it (`cut_quad`), since llvmpipe still
+rasterized the hidden pixels. Same CPU model: pan 332 → 209 %, 17.1 →
+8.8 ms a frame at 63 fps (was 50); video-h264 3.7× Chrome (was 6.7×);
+still unchanged; +17 MB. Verified: tests, clippy, screenshots against
+`master` in a **headless sway** (`WLR_BACKENDS=headless sway`, its own
+`wayland-N`, `grim` on that socket; nothing on the owner's screen):
+overlapping cards, focused, panning, Solo, all within 2 levels. Not
+checked: a docked inspector, sticky notes, a sleeping (dimmed) card on
+screen (all take the general shader as before). Installing lavapipe
+locally (`vulkan-swrast`) was refused by the permission check, so
+software-rendering numbers come only from CI. **Next up:** the owner
+merges `perf-pan`; PB2's goal (≤ 175 %) wants one of the owner's calls
+in BUGS.md PB2 (30 fps cap on a CPU adapter, or exact-scale raster);
+else PB4's memory breakdown.
+
+**Session before:** 2026-11-28 (fifty-seventh): **address-bar
 suggestions**, asked by the owner (Ctrl+L / Ctrl+T showed nothing under
 the field, "like other browsers … history urls or the search query").
 The address targets (`Target::is_address`: Focused, NewCard, Beside,
@@ -1581,7 +1604,7 @@ it is open (so ↓ reaches the recent cards only after Esc). Verified:
 tests, clippy, a scripted run (`bet`, ↓, Enter loaded the history page
 into the start card); no screenshot (the owner was using the machine).
 
-**Session before:** 2026-11-27 (fifty-sixth): **real-GPU check, then the
+**Earlier:** 2026-11-27 (fifty-sixth): **real-GPU check, then the
 skipped frames**, owner: "you can test it in real gpu in this pc … in
 half", then "your way". Local harness (scratchpad `gputest.py`: the
 saved 1080p page, a half-screen window on the current workspace, CPU from
@@ -2018,9 +2041,9 @@ the stack; gi on the settings page misses its `input type=search`.
 Open problems waiting for a decision or a session. Move an entry into its
 milestone when it is taken up, and delete it here when it is fixed.
 
-- **Performance against other browsers** (CI bench, 2026-11-27): video
-  5–8× Chrome's CPU, panning 3.5 cores, idle 4× Chrome, ~150 MB more
-  memory. Evidence, causes and what to try: [BUGS.md](BUGS.md) (PB1–PB4).
+- **Performance against other browsers** (CI bench, 2026-11-27; idle
+  fixed since, video and panning cut on 2026-11-29): video 3.7× Chrome's
+  CPU, panning 2.1 cores, ~150 MB more memory. Evidence, causes and what to try: [BUGS.md](BUGS.md) (PB1–PB4).
 
 ## 8. Future ideas
 

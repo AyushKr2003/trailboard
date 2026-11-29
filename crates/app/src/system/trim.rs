@@ -3,7 +3,8 @@
 //! freed pages; after a start or a burst of page loads ~13 MB of them stay
 //! resident for good (BUGS.md PB4). `malloc_trim` returns them, but it
 //! locks each arena while it walks it, so it runs only after a quiet spell,
-//! once per spell.
+//! once per spell. The renderer's spare window-sized textures go then too
+//! (`Renderer::release_spare`).
 
 use std::time::{Duration, Instant};
 

@@ -1503,6 +1503,9 @@ impl App {
         self.sync_pages();
         self.sync_ime();
         if self.trim.due(Instant::now(), web::activity()) {
+            if let Some(r) = self.renderer.as_mut() {
+                r.release_spare();
+            }
             let took = crate::system::trim::trim();
             log::debug!("memory trimmed in {} ms", took.as_millis());
         }

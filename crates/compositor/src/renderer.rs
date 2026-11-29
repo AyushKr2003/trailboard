@@ -563,6 +563,16 @@ impl Renderer {
         self.pages.remove(&key);
     }
 
+    /// Drops the window-sized textures kept between frames, the canvas and
+    /// the depth buffer (8 MB each at 1920×1080; ordinary memory in this
+    /// process with a software Vulkan driver). For a quiet spell: the next
+    /// frame makes them again and is drawn whole.
+    pub fn release_spare(&mut self) {
+        self.canvas = None;
+        self.depth = None;
+        self.last_layout = None;
+    }
+
     /// Width in px of `text` at `size` (single line), for layout.
     pub fn measure(&mut self, text: &str, size: f32, bold: bool) -> f32 {
         let key = self.shape(text, size, LINE, bold);

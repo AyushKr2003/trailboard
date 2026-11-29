@@ -1504,12 +1504,7 @@ impl App {
             plain_px: r.plain_px,
         };
         if let Some(line) = p.tick(Instant::now(), t) {
-            log::info!("{line} skip {}x", r.skip);
-            // EXPERIMENT: a new group left out every 4 s.
-            let n = (self.started.elapsed().as_secs() / 4 % 6) as u8;
-            if let Some(r) = self.renderer.as_mut() {
-                r.skip = n;
-            }
+            log::info!("{line}");
         }
     }
 

@@ -11,9 +11,24 @@ use glyphon::{
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
-use crate::{clamp_px, cover, cut_px, frame_key, page_copy_from, page_plain, scissor_px, screen_damage, union_px, Background, Layer, Shape, LINE};
+use crate::{clamp_px, depths, ring_bands, frame_key, occluders, page_copy_from, page_plain, scissor_px, screen_damage, union_px, Background, Layer, Shape, LINE};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
+/// The depth buffer: nearer for what is drawn later ([`depths`]), so an
+/// opaque page's inside hides what was drawn before it.
+const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// Depth testing for a pipeline: `Less` passes what is drawn later; only
+/// the opaque page insides write.
+fn depth_state(write: bool) -> Option<wgpu::DepthStencilState> {
+    Some(wgpu::DepthStencilState {
+        format: DEPTH,
+        depth_write_enabled: Some(write),
+        depth_compare: Some(wgpu::CompareFunction::Less),
+        stencil: Default::default(),
+        bias: Default::default(),
+    })
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -24,7 +39,13 @@ pub(crate) struct Instance {
     /// xy: texture extent (see `Shape::Page`); 1, 1 for everything else.
     /// z: corners left square (`corners` mask), 0 for everything else.
     uv: [f32; 4],
+    /// The part of the quad drawn (x, y, w, h px; [`ring_bands`]); [`ALL`]
+    /// for all of it.
+    clip: [f32; 4],
 }
+
+/// No clip: the whole quad.
+const ALL: [f32; 4] = [-1e9, -1e9, 2e9, 2e9];
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -38,6 +59,8 @@ pub(crate) struct Globals {
     bg: [f32; 4],
     dot: [f32; 4],
     bg2: [f32; 4],
+    bg_depth: f32,
+    _pad: [f32; 3],
 }
 
 pub(crate) struct PageTexture {
@@ -59,6 +82,11 @@ pub struct Renderer {
     quad_pipeline: wgpu::RenderPipeline,
     /// `fs_page`, unblended: the inside of an opaque page ([`page_plain`]).
     page_pipeline: wgpu::RenderPipeline,
+    /// The same with colour writes off: an opaque page's inside marked in
+    /// the depth buffer only (it is shaded later, or was copied in).
+    occlude_pipeline: wgpu::RenderPipeline,
+    /// The depth buffer, at the surface's size.
+    depth: Option<wgpu::Texture>,
     globals_buf: wgpu::Buffer,
     globals_bg: wgpu::BindGroup,
     tex_layout: wgpu::BindGroupLayout,
@@ -88,9 +116,6 @@ pub struct Renderer {
     /// The last frame presented was laid out differently from the one shown
     /// before it (not only page pixels changed): something may be moving.
     pub relaid: bool,
-    /// EXPERIMENT (perf-pan): leave out one group (1 bg, 2 shadows, 3 fills
-    /// and rings, 4 pages, 5 text); 0 draws all.
-    pub skip: u8,
     /// Of `presented`, the frames redrawn only where page pixels changed.
     pub partial: u64,
     /// Page pixel bytes handed to the GPU, and the time spent in
@@ -125,8 +150,8 @@ pub struct Renderer {
 /// large playing video (M16 step 6e: a card over half the window drew it all
 /// every frame).
 pub(crate) const PARTIAL_MAX: f32 = 0.9;
-/// Smallest part of a frame (px²) worth drawing from an opaque page up
-/// rather than from the background (see [`cover`]).
+/// Smallest part of a frame (px²) an opaque page must hide to be marked in
+/// the depth buffer first (see [`occluders`]).
 pub(crate) const COVER_MIN: u32 = 64 * 64;
 /// Frames closer together than this are motion: drawn straight to the screen
 /// (the canvas copy would cost every frame), so the canvas waits for a pause.
@@ -251,13 +276,13 @@ impl Renderer {
                 compilation_options: Default::default(),
             }),
             primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
+            depth_stencil: depth_state(false),
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             cache: None,
         });
-        const ATTRS: [wgpu::VertexAttribute; 4] =
-            wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
+        const ATTRS: [wgpu::VertexAttribute; 5] =
+            wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4];
         let quad_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("quads"),
             layout: Some(&layout),
@@ -281,41 +306,46 @@ impl Renderer {
                 topology: wgpu::PrimitiveTopology::TriangleStrip,
                 ..Default::default()
             },
-            depth_stencil: None,
+            depth_stencil: depth_state(false),
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             cache: None,
         });
-        // The inside of an opaque page: written as is, no blending.
-        let opaque = [Some(wgpu::ColorTargetState { format: FORMAT, blend: None, write_mask: wgpu::ColorWrites::ALL })];
-        let page_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("page insides"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_quad"),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<Instance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &ATTRS,
-                })],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_page"),
-                targets: &opaque,
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        // The inside of an opaque page: written as is, no blending; or only
+        // its depth.
+        let inside = |label, write_mask| {
+            let opaque = [Some(wgpu::ColorTargetState { format: FORMAT, blend: None, write_mask })];
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_quad"),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Instance>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &ATTRS,
+                    })],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_page"),
+                    targets: &opaque,
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: depth_state(true),
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let page_pipeline = inside("page insides", wgpu::ColorWrites::ALL);
+        let occlude_pipeline = inside("page depth", wgpu::ColorWrites::empty());
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("page"),
@@ -362,6 +392,8 @@ impl Renderer {
             bg_pipeline,
             quad_pipeline,
             page_pipeline,
+            occlude_pipeline,
+            depth: None,
             globals_buf,
             globals_bg,
             tex_layout,
@@ -381,7 +413,6 @@ impl Renderer {
             copied_px: 0,
             plain_px: 0,
             relaid: true,
-            skip: 0,
             partial: 0,
             uploaded: 0,
             render_time: std::time::Duration::ZERO,
@@ -585,6 +616,7 @@ impl Renderer {
             self.text_cache.clear();
         }
         let (w, h) = self.viewport();
+        let depth = depths(layers);
         let globals = Globals {
             viewport: [w, h],
             grid_origin: bg.grid_origin,
@@ -595,6 +627,8 @@ impl Renderer {
             bg: bg.color,
             dot: bg.dot,
             bg2: bg.color2,
+            bg_depth: depth.bg,
+            _pad: [0.0; 3],
         };
         self.queue.write_buffer(&self.globals_buf, 0, bytemuck::bytes_of(&globals));
 
@@ -602,7 +636,8 @@ impl Renderer {
         // All instances in one buffer; per-layer batches split by texture.
         let mut instances: Vec<Instance> = Vec::new();
         let mut batches: Vec<Vec<(std::ops::Range<u32>, Option<u64>)>> = Vec::with_capacity(layers.len());
-        let skip = self.skip;
+        // Each quad's first instance (an outline is drawn as up to four).
+        let mut first: Vec<u32> = Vec::new();
         for layer in layers {
             let mut lb: Vec<(std::ops::Range<u32>, Option<u64>)> = Vec::new();
             for q in &layer.quads {
@@ -613,66 +648,65 @@ impl Renderer {
                         color: q.color,
                         params: [0.0, radius, 0.0, if tex.is_some() { 1.0 } else { 0.0 }],
                         uv: FULL,
+                        clip: ALL,
                     },
                     Shape::RoundBottom { rect, radius } => Instance {
                         a: [rect.x, rect.y, rect.w, rect.h],
                         color: q.color,
                         params: [2.0, radius, 0.0, if tex.is_some() { 1.0 } else { 0.0 }],
                         uv: FULL,
+                        clip: ALL,
                     },
                     Shape::Page { rect, radius, square, extent } => Instance {
                         a: [rect.x, rect.y, rect.w, rect.h],
                         color: q.color,
                         params: [0.0, radius, 0.0, if tex.is_some() { 1.0 } else { 0.0 }],
                         uv: [extent[0].max(1e-3), extent[1].max(1e-3), square as f32, 0.0],
+                        clip: ALL,
                     },
                     Shape::Shadow { rect, radius, blur } => Instance {
                         a: [rect.x, rect.y, rect.w, rect.h],
                         color: q.color,
                         params: [0.0, radius, blur.max(0.5), 0.0],
                         uv: FULL,
+                        clip: ALL,
                     },
                     Shape::Ring { rect, radius, width } => Instance {
                         a: [rect.x, rect.y, rect.w, rect.h],
                         color: q.color,
                         params: [3.0, radius, width.max(0.5), 0.0],
                         uv: FULL,
+                        clip: ALL,
                     },
                     Shape::Segment { from, to, width } => Instance {
                         a: [from[0], from[1], to[0], to[1]],
                         color: q.color,
                         params: [1.0, width, 0.0, 0.0],
                         uv: FULL,
+                        clip: ALL,
                     },
                 };
-                let gone = match q.shape {
-                    Shape::Shadow { .. } => skip == 2,
-                    Shape::Rect { .. } | Shape::RoundBottom { .. } | Shape::Ring { .. } => skip == 3 && tex.is_none(),
-                    Shape::Page { .. } => skip == 4,
-                    Shape::Segment { .. } => false,
-                };
-                let inst = if gone { Instance { a: [-10.0, -10.0, 0.0, 0.0], params: [0.0, 0.0, 0.0, 0.0], ..inst } } else { inst };
+                let at = depth.quads[first.len()];
+                let inst = Instance { uv: [inst.uv[0], inst.uv[1], inst.uv[2], at], ..inst };
                 let idx = instances.len() as u32;
-                instances.push(inst);
+                first.push(idx);
+                match q.shape {
+                    Shape::Ring { rect, radius, width } => instances.extend(ring_bands(rect, radius, width).into_iter().map(|clip| Instance { clip, ..inst })),
+                    _ => instances.push(inst),
+                }
+                let end = instances.len() as u32;
                 match lb.last_mut() {
-                    Some((range, t)) if *t == tex && range.end == idx => range.end += 1,
-                    _ => lb.push((idx..idx + 1, tex)),
+                    Some((range, t)) if *t == tex && range.end == idx => range.end = end,
+                    _ => lb.push((idx..end, tex)),
                 }
             }
             batches.push(lb);
         }
-        let instance_buf = (!instances.is_empty()).then(|| {
-            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("instances"),
-                contents: bytemuck::cast_slice(&instances),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-        });
 
         // Text: one renderer per layer so text respects layer order.
         self.text_viewport.update(&self.queue, Resolution { width: self.config.width, height: self.config.height });
         while self.text_layers.len() < layers.len() {
-            let r = TextRenderer::new(&mut self.atlas, &self.device, wgpu::MultisampleState::default(), None);
+            let r = TextRenderer::new(&mut self.atlas, &self.device, wgpu::MultisampleState::default(), depth_state(false));
             self.text_layers.push(r);
         }
         for (i, layer) in layers.iter().enumerate() {
@@ -714,7 +748,8 @@ impl Renderer {
                     }
                 })
                 .collect();
-            if let Err(e) = self.text_layers[i].prepare(
+            let at = depth.texts[i];
+            if let Err(e) = self.text_layers[i].prepare_with_depth(
                 &self.device,
                 &self.queue,
                 &mut self.font_system,
@@ -722,6 +757,7 @@ impl Renderer {
                 &self.text_viewport,
                 areas,
                 &mut self.swash,
+                |_| at,
             ) {
                 log::warn!("text prepare failed: {e}");
             }
@@ -776,41 +812,84 @@ impl Renderer {
             Some(r) => scissor_px(r, size.width, size.height),
             None => [0, 0, size.width, size.height],
         };
-        // Under an opaque page nothing drawn before it shows: there the
-        // frame starts at that page, and only the rest of `area` gets the
-        // background, shadows and cards beneath.
-        let covered = cover(layers, area);
-        // That page shown 1:1 is copied there rather than shaded (the
-        // target takes copies: the canvas always, the screen when
-        // `can_copy`); the pass then starts above it.
-        let copied = covered.and_then(|(_, inst, hole)| {
-            let q = layers.iter().flat_map(|l| &l.quads).nth(inst as usize)?;
-            let page = self.pages.get(&q.texture?)?;
-            let from = page_copy_from(&q.shape, q.color, page.size, hole)?;
-            let to_target = use_canvas || self.can_copy;
-            to_target.then(|| {
+        if self.depth.as_ref().is_none_or(|d| d.size() != size) {
+            self.depth = Some(self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("depth"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: DEPTH,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            }));
+        }
+        let depth_view = self.depth.as_ref().map(|d| d.create_view(&wgpu::TextureViewDescriptor::default()));
+        // Under an opaque page nothing drawn before it shows. Each one's
+        // inside is marked in the depth buffer before anything else is
+        // drawn, so the background, shadows and cards beneath fail the
+        // depth test there and are never shaded. A page shown 1:1 is
+        // copied in first (the target takes copies: the canvas always, the
+        // screen when `can_copy`); a plain one is drawn by `fs_page` as it
+        // is marked; either way its own quad then draws only its corners and
+        // edge. Any other is marked just behind its own quad, which shades it.
+        enum Inside {
+            Copied,
+            Plain,
+            Shaded,
+        }
+        let quads: Vec<_> = layers.iter().flat_map(|l| &l.quads).collect();
+        let mut marks: Vec<(Instance, [u32; 4], Inside, Option<u64>)> = Vec::new();
+        for (inst, hole) in occluders(layers, area) {
+            let q = quads[inst as usize];
+            let inst = first[inst as usize];
+            let key = q.texture.filter(|k| self.pages.contains_key(k));
+            let page = key.and_then(|k| self.pages.get(&k));
+            let px = hole[2] as u64 * hole[3] as u64;
+            let copy = page.filter(|_| use_canvas || self.can_copy).and_then(|p| Some((p, page_copy_from(&q.shape, q.color, p.size, hole)?)));
+            let inside = if let Some((p, from)) = copy {
                 enc.copy_texture_to_texture(
-                    wgpu::TexelCopyTextureInfo { texture: &page.texture, mip_level: 0, origin: wgpu::Origin3d { x: from[0], y: from[1], z: 0 }, aspect: wgpu::TextureAspect::All },
+                    wgpu::TexelCopyTextureInfo { texture: &p.texture, mip_level: 0, origin: wgpu::Origin3d { x: from[0], y: from[1], z: 0 }, aspect: wgpu::TextureAspect::All },
                     wgpu::TexelCopyTextureInfo { texture: target, mip_level: 0, origin: wgpu::Origin3d { x: hole[0], y: hole[1], z: 0 }, aspect: wgpu::TextureAspect::All },
                     wgpu::Extent3d { width: hole[2], height: hole[3], depth_or_array_layers: 1 },
                 );
+                self.copied_px += px;
+                Inside::Copied
+            } else if page.is_some() && page_plain(&q.shape, q.color) {
+                self.plain_px += px;
+                Inside::Plain
+            } else {
+                Inside::Shaded
+            };
+            // In front of its own quad when it is done, just behind it when
+            // the quad still shades it; either way in front of everything
+            // drawn before.
+            let at = instances[inst as usize].uv[3] + match inside {
+                Inside::Shaded => depth.step * 0.5,
+                _ => -depth.step * 0.25,
+            };
+            let mut mark = instances[inst as usize];
+            mark.uv[3] = at;
+            marks.push((mark, hole, inside, key));
+        }
+        let copied = marks.iter().any(|m| matches!(m.2, Inside::Copied));
+        // The marks go after the frame's instances, in one buffer.
+        let mark_base = instances.len() as u32;
+        let instance_buf = (!instances.is_empty()).then(|| {
+            let mut all = instances.clone();
+            all.extend(marks.iter().map(|m| m.0));
+            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("instances"),
+                contents: bytemuck::cast_slice(&all),
+                usage: wgpu::BufferUsages::VERTEX,
             })
         });
-        let hole_px = covered.map_or(0, |(_, _, h)| h[2] as u64 * h[3] as u64);
-        self.copied_px += copied.map_or(0, |()| hole_px);
-        // Else that page's inside, if plain, is drawn by `fs_page`.
-        let plain = covered.filter(|_| copied.is_none()).and_then(|(_, inst, _)| {
-            let q = layers.iter().flat_map(|l| &l.quads).nth(inst as usize)?;
-            let page = self.pages.get(&q.texture?)?;
-            page_plain(&q.shape, q.color).then_some((&page.bind_group, inst))
-        });
-        self.plain_px += plain.map_or(0, |_| hole_px);
         {
             // Partly: the last frame stays and everything is drawn again
             // inside the scissor, the background first (opaque), as a whole
             // frame would be. With a page copied in, the frame keeps it: the
             // rest of it is drawn over opaquely all the same.
-            let load = if scissor.is_some() || copied.is_some() { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(wgpu::Color::BLACK) };
+            let load = if scissor.is_some() || copied { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(wgpu::Color::BLACK) };
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("board"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -819,53 +898,48 @@ impl Renderer {
                     ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
                     depth_slice: None,
                 })],
+                depth_stencil_attachment: depth_view.as_ref().map(|v| wgpu::RenderPassDepthStencilAttachment {
+                    view: v,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+                    stencil_ops: None,
+                }),
                 ..Default::default()
             });
-            let pieces = match covered {
-                Some((layer, inst, hole)) => {
-                    let mut v: Vec<_> = cut_px(area, hole).into_iter().map(|r| (r, None)).collect();
-                    // A copied page is there already: draw from above it.
-                    v.push((hole, Some((layer, inst + u32::from(copied.is_some() || plain.is_some())))));
-                    v
-                }
-                None => vec![(area, None)],
-            };
-            for ([x, y, w, h], from) in pieces {
-                if w == 0 || h == 0 {
-                    continue;
-                }
-                pass.set_scissor_rect(x, y, w, h);
-                let (first_layer, first_inst) = from.unwrap_or((0, 0));
-                // The inside of a page that wasn't copied, drawn plainly.
-                if let (Some(_), Some((group, inst)), Some(buf)) = (from, plain, &instance_buf) {
-                    pass.set_pipeline(&self.page_pipeline);
-                    pass.set_bind_group(0, &self.globals_bg, &[]);
+            pass.set_bind_group(0, &self.globals_bg, &[]);
+            // The marks, nearest first, so a page under another one fails
+            // the depth test where they overlap and doesn't draw over it.
+            if let Some(buf) = &instance_buf {
+                pass.set_vertex_buffer(0, buf.slice(..));
+                for (i, (_, hole, inside, key)) in marks.iter().enumerate().rev() {
+                    let [x, y, w, h] = *hole;
+                    pass.set_scissor_rect(x, y, w, h);
+                    let plain = matches!(inside, Inside::Plain);
+                    pass.set_pipeline(if plain { &self.page_pipeline } else { &self.occlude_pipeline });
+                    let group = key.filter(|_| plain).and_then(|k| self.pages.get(&k)).map_or(&self.white, |p| &p.bind_group);
                     pass.set_bind_group(1, group, &[]);
-                    pass.set_vertex_buffer(0, buf.slice(..));
-                    pass.draw(0..4, inst..inst + 1);
+                    let m = mark_base + i as u32;
+                    pass.draw(0..4, m..m + 1);
                 }
-                if from.is_none() && skip != 1 {
-                    pass.set_bind_group(0, &self.globals_bg, &[]);
-                    pass.set_bind_group(1, &self.white, &[]);
-                    pass.set_pipeline(&self.bg_pipeline);
-                    pass.draw(0..3, 0..1);
-                }
-                for (i, lb) in batches.iter().enumerate().skip(first_layer) {
+            }
+            let [x, y, w, h] = area;
+            if w > 0 && h > 0 {
+                pass.set_scissor_rect(x, y, w, h);
+                pass.set_bind_group(1, &self.white, &[]);
+                pass.set_pipeline(&self.bg_pipeline);
+                pass.draw(0..3, 0..1);
+                for (i, lb) in batches.iter().enumerate() {
                     if let (Some(buf), false) = (&instance_buf, lb.is_empty()) {
+                        // Text binds its own group 0: set the globals again.
                         pass.set_pipeline(&self.quad_pipeline);
                         pass.set_bind_group(0, &self.globals_bg, &[]);
                         pass.set_vertex_buffer(0, buf.slice(..));
                         for (range, tex) in lb {
-                            let range = range.start.max(first_inst)..range.end;
-                            if range.is_empty() {
-                                continue;
-                            }
                             let group = tex.and_then(|k| self.pages.get(&k)).map_or(&self.white, |p| &p.bind_group);
                             pass.set_bind_group(1, group, &[]);
-                            pass.draw(0..4, range);
+                            pass.draw(0..4, range.clone());
                         }
                     }
-                    if !layers[i].texts.is_empty() && skip != 5
+                    if !layers[i].texts.is_empty()
                         && let Err(e) = self.text_layers[i].render(&self.atlas, &self.text_viewport, &mut pass) {
                             log::warn!("text render failed: {e}");
                         }

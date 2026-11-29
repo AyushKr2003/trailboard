@@ -13,6 +13,8 @@ struct Globals {
     bg: vec4f,
     dot: vec4f,
     bg2: vec4f,
+    // The background's depth (`damage::depths`): behind everything else.
+    bg_depth: f32,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -24,7 +26,7 @@ struct Globals {
 @vertex
 fn vs_bg(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
     let uv = vec2f(f32((vi << 1u) & 2u), f32(vi & 2u));
-    return vec4f(uv * 2.0 - 1.0, 0.0, 1.0);
+    return vec4f(uv * 2.0 - 1.0, g.bg_depth, 1.0);
 }
 
 // A cheap per-pixel hash in 0..1, for grain.
@@ -72,7 +74,11 @@ struct Inst {
     @location(2) params: vec4f,
     // xy: how many texture widths/heights the rect spans (1, 1: exactly fills it)
     // z: corners left square (1 top-left, 2 top-right, 4 bottom-right, 8 bottom-left)
+    // w: depth, nearer for what is drawn later (`damage::depths`)
     @location(3) uv: vec4f,
+    // The part of the quad to draw (x, y, w, h px; `damage::ring_bands`),
+    // or everything.
+    @location(4) clip: vec4f,
 };
 
 struct VOut {
@@ -95,8 +101,8 @@ fn vs_quad(@builtin(vertex_index) vi: u32, i: Inst) -> VOut {
         let half = size * 0.5;
         let center = i.a.xy + half;
         let ext = half + vec2f(max(i.params.z, 0.0) + 1.0);
-        let local = (corner * 2.0 - 1.0) * ext;
-        p = center + local;
+        p = clamp(center + (corner * 2.0 - 1.0) * ext, i.clip.xy, i.clip.xy + i.clip.zw);
+        let local = p - center;
         o.local = local;
         o.half = half;
         o.uv = (local + half) / max(size, vec2f(1e-3)) * i.uv.xy;
@@ -115,7 +121,7 @@ fn vs_quad(@builtin(vertex_index) vi: u32, i: Inst) -> VOut {
         o.half = vec2f(len * 0.5, i.params.y * 0.5);
         o.uv = vec2f(0.0);
     }
-    o.pos = vec4f(p.x / g.viewport.x * 2.0 - 1.0, 1.0 - p.y / g.viewport.y * 2.0, 0.0, 1.0);
+    o.pos = vec4f(p.x / g.viewport.x * 2.0 - 1.0, 1.0 - p.y / g.viewport.y * 2.0, i.uv.w, 1.0);
     o.color = i.color;
     o.params = i.params;
     o.square = i.uv.z;
@@ -125,6 +131,8 @@ fn vs_quad(@builtin(vertex_index) vi: u32, i: Inst) -> VOut {
 // The inside of an opaque white page, clear of its corners and edge
 // (`damage::page_plain`): its texels as they are, drawn without blending.
 // What `fs_quad` gives there, for less work a pixel on a software renderer.
+// With colour writes off, it marks an opaque page's inside in the depth
+// buffer only.
 @fragment
 fn fs_page(v: VOut) -> @location(0) vec4f {
     return textureSampleLevel(tex, samp, v.uv, 0.0);

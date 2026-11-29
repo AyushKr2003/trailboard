@@ -81,38 +81,68 @@ pub(crate) fn scissor_px(r: Rect, width: u32, height: u32) -> [u32; 4] {
     [x0, y0, x1 - x0, y1 - y0]
 }
 
-/// The opaque page hiding the most of `area` (px: x, y, w, h), as its layer,
-/// its instance (quads are numbered in drawing order, as `render` lays them
-/// out) and the part of `area` it hides, clear of its rounded corners and
-/// anti-aliased edge. `None` when no page hides at least [`COVER_MIN`] of it.
-/// Pages are opaque (CEF paints over an opaque background); one faded with
-/// the colour's alpha doesn't count.
-pub(crate) fn cover(layers: &[Layer], area: [u32; 4]) -> Option<(usize, u32, [u32; 4])> {
-    let mut best: Option<(usize, u32, [u32; 4])> = None;
-    let mut inst = 0u32;
-    for (i, layer) in layers.iter().enumerate() {
-        for q in &layer.quads {
-            if let Shape::Page { rect, radius, .. } = q.shape
-                && q.color[3] >= 1.0
-            {
-                // A rounded corner's arc passes (1 - 1/√2)·r in from both
-                // edges at its middle; the edge's last half pixel blends.
-                let r = radius.min(rect.w / 2.0).min(rect.h / 2.0).max(0.0);
-                let m = r * (1.0 - std::f32::consts::FRAC_1_SQRT_2) + 1.0;
-                let x0 = (rect.x + m).ceil().max(0.0) as u32;
-                let y0 = (rect.y + m).ceil().max(0.0) as u32;
-                let x1 = (rect.right() - m).floor().max(0.0) as u32;
-                let y1 = (rect.bottom() - m).floor().max(0.0) as u32;
-                let hole = intersect_px([x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)], area);
-                let size = hole[2] * hole[3];
-                if size >= COVER_MIN && best.is_none_or(|b| size > b.2[2] * b.2[3]) {
-                    best = Some((i, inst, hole));
-                }
-            }
-            inst += 1;
-        }
+/// The inside of an opaque page quad within `area` (px: x, y, w, h): its
+/// rect clear of its rounded corners and anti-aliased edge. `None` for
+/// anything else, or a page faded with the colour's alpha. Pages are opaque
+/// (CEF paints over an opaque background).
+pub(crate) fn page_hole(q: &crate::Quad, area: [u32; 4]) -> Option<[u32; 4]> {
+    let Shape::Page { rect, radius, .. } = q.shape else { return None };
+    if q.color[3] < 1.0 {
+        return None;
     }
-    best
+    // A rounded corner's arc passes (1 - 1/√2)·r in from both edges at its
+    // middle; the edge's last half pixel blends.
+    let r = radius.min(rect.w / 2.0).min(rect.h / 2.0).max(0.0);
+    let m = r * (1.0 - std::f32::consts::FRAC_1_SQRT_2) + 1.0;
+    let x0 = (rect.x + m).ceil().max(0.0) as u32;
+    let y0 = (rect.y + m).ceil().max(0.0) as u32;
+    let x1 = (rect.right() - m).floor().max(0.0) as u32;
+    let y1 = (rect.bottom() - m).floor().max(0.0) as u32;
+    Some(intersect_px([x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)], area))
+}
+
+/// Every opaque page hiding at least [`COVER_MIN`] of `area`, as its
+/// instance (quads numbered in drawing order, as `render` lays them out)
+/// and the part of `area` it hides ([`page_hole`]), in drawing order.
+/// Nothing drawn before a page shows there, so `render` marks these in the
+/// depth buffer first and the background, shadows and cards beneath are
+/// never shaded under them.
+pub(crate) fn occluders(layers: &[Layer], area: [u32; 4]) -> Vec<(u32, [u32; 4])> {
+    layers
+        .iter()
+        .flat_map(|l| &l.quads)
+        .enumerate()
+        .filter_map(|(i, q)| page_hole(q, area).filter(|h| h[2] * h[3] >= COVER_MIN).map(|h| (i as u32, h)))
+        .collect()
+}
+
+/// The depth of each thing a frame draws: the background, then each layer's
+/// quads and then its text, nearer as they come (the depth test passes
+/// `Less`). `step` is the gap between two in a row.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Depths {
+    pub bg: f32,
+    pub quads: Vec<f32>,
+    pub texts: Vec<f32>,
+    pub step: f32,
+}
+
+pub(crate) fn depths(layers: &[Layer]) -> Depths {
+    let total = 1 + layers.len() + layers.iter().map(|l| l.quads.len()).sum::<usize>();
+    let step = 1.0 / (total as f32 + 1.0);
+    // 0 for the background; always below the depth buffer's clear (1).
+    let at = |o: usize| 1.0 - (o as f32 + 1.0) * step;
+    let mut o = 1;
+    let (mut quads, mut texts) = (Vec::new(), Vec::new());
+    for l in layers {
+        for _ in &l.quads {
+            quads.push(at(o));
+            o += 1;
+        }
+        texts.push(at(o));
+        o += 1;
+    }
+    Depths { bg: at(0), quads, texts, step }
 }
 
 /// Where in its texture to copy `hole` (screen px: x, y, w, h) from, when a
@@ -137,7 +167,7 @@ pub(crate) fn page_copy_from(shape: &Shape, color: [f32; 4], tex: (u32, u32), ho
 }
 
 /// Whether the inside of this page quad (clear of its corners, as
-/// [`cover`] gives it) can be drawn by `fs_page`: its texels unchanged and
+/// [`page_hole`] gives it) can be drawn by `fs_page`: its texels unchanged and
 /// unblended. White and opaque, and spanning no more than its texture (past
 /// it `fs_quad` repeats the left column).
 pub(crate) fn page_plain(shape: &Shape, color: [f32; 4]) -> bool {
@@ -151,20 +181,18 @@ pub(crate) fn intersect_px(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
     [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
 }
 
-/// `area` without `hole` (inside it), as the strips above, below, left and
-/// right of it; together with `hole` they cover `area` once.
-pub(crate) fn cut_px(area: [u32; 4], hole: [u32; 4]) -> Vec<[u32; 4]> {
-    let [ax, ay, aw, ah] = area;
-    let [hx, hy, hw, hh] = hole;
-    [
-        [ax, ay, aw, hy - ay],
-        [ax, hy + hh, aw, ay + ah - (hy + hh)],
-        [ax, hy, hx - ax, hh],
-        [hx + hw, hy, ax + aw - (hx + hw), hh],
-    ]
-    .into_iter()
-    .filter(|r| r[2] > 0 && r[3] > 0)
-    .collect()
+/// The parts of a rounded outline's rect (x, y, w, h) worth shading: four
+/// bands along its edges, each as deep as the corner or the line (and the
+/// pixel of anti-aliasing round it). The middle would only give nothing
+/// at full cost, the whole card's area for a card's hairline. A rect too
+/// small to have much of a middle is drawn whole: one band.
+pub(crate) fn ring_bands(rect: Rect, radius: f32, width: f32) -> Vec<[f32; 4]> {
+    let t = radius.max(width) + 2.0;
+    let (x, y, w, h) = (rect.x - 2.0, rect.y - 2.0, rect.w + 4.0, rect.h + 4.0);
+    if w < 4.0 * t || h < 4.0 * t {
+        return vec![[x, y, w, h]];
+    }
+    vec![[x, y, w, t], [x, y + h - t, w, t], [x, y + t, t, h - 2.0 * t], [x + w - t, y + t, t, h - 2.0 * t]]
 }
 
 /// A fingerprint of everything a frame shows: the viewport, the background,
@@ -353,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn frames_start_at_the_page_hiding_the_most() {
+    fn every_opaque_page_hides_what_is_under_it() {
         let shadow = Quad {
             shape: Shape::Shadow { rect: Rect::new(0.0, 0.0, 400.0, 300.0), radius: 8.0, blur: 20.0 },
             color: [0.0, 0.0, 0.0, 0.5],
@@ -363,28 +391,39 @@ mod tests {
         let mut big = page_quad(Rect::new(100.0, 50.0, 400.0, 300.0), [1.0, 1.0], 2);
         big.quads.insert(0, shadow);
         let area = [0, 0, 1000, 800];
-        let (layer, inst, hole) = cover(&[small.clone(), big.clone()], area).expect("a cover");
-        // Layer 1's page follows its shadow: instance 2 in drawing order.
-        assert_eq!((layer, inst), (1, 2));
-        // In from the rounded corners (8 px: 3.34 px) and the blended edge.
-        assert_eq!(hole, [104, 54, 392, 292]);
+        // Both, in drawing order: layer 1's page follows its shadow
+        // (instance 2), and is in from the rounded corners (8 px: 3.34 px)
+        // and the blended edge.
+        assert_eq!(occluders(&[small.clone(), big.clone()], area), vec![(0, [14, 14, 92, 92]), (2, [104, 54, 392, 292])]);
         // Only the part inside the area counts.
-        assert_eq!(cover(&[big.clone()], [0, 0, 200, 200]).map(|c| c.2), Some([104, 54, 96, 146]));
+        assert_eq!(occluders(std::slice::from_ref(&big), [0, 0, 200, 200]), vec![(1, [104, 54, 96, 146])]);
         // A faded page, or one too small, hides nothing.
         let mut faded = big.clone();
         faded.quads[1].color[3] = 0.5;
-        assert!(cover(&[faded], area).is_none());
-        assert!(cover(&[page_quad(Rect::new(0.0, 0.0, 40.0, 40.0), [1.0, 1.0], 3)], area).is_none());
+        assert!(occluders(&[faded], area).is_empty());
+        assert!(occluders(&[page_quad(Rect::new(0.0, 0.0, 40.0, 40.0), [1.0, 1.0], 3)], area).is_empty());
+        assert_eq!(intersect_px([0, 0, 10, 10], [20, 20, 5, 5])[2..], [0, 0]);
     }
 
     #[test]
-    fn cut_leaves_strips_round_the_hole() {
-        let area = [0, 0, 100, 80];
-        let strips = cut_px(area, [10, 20, 30, 40]);
-        assert_eq!(strips, vec![[0, 0, 100, 20], [0, 60, 100, 20], [0, 20, 10, 40], [40, 20, 60, 40]]);
-        let covered: u32 = strips.iter().map(|r| r[2] * r[3]).sum::<u32>() + 30 * 40;
-        assert_eq!(covered, 100 * 80, "strips and hole cover the area once");
-        assert!(cut_px(area, area).is_empty());
-        assert_eq!(intersect_px([0, 0, 10, 10], [20, 20, 5, 5])[2..], [0, 0]);
+    fn an_outline_is_shaded_along_its_edges_only() {
+        let bands = ring_bands(Rect::new(100.0, 50.0, 400.0, 300.0), 8.0, 1.0);
+        // 10 px deep: the 8 px corner and 2 of margin, from 2 px outside.
+        assert_eq!(bands, vec![[98.0, 48.0, 404.0, 10.0], [98.0, 342.0, 404.0, 10.0], [98.0, 58.0, 10.0, 284.0], [492.0, 58.0, 10.0, 284.0]]);
+        let area: f32 = bands.iter().map(|b| b[2] * b[3]).sum();
+        assert_eq!(area, 404.0 * 304.0 - 384.0 * 284.0, "the whole edge, once, and no middle");
+        assert_eq!(ring_bands(Rect::new(0.0, 0.0, 30.0, 20.0), 8.0, 1.0).len(), 1, "small: whole");
+    }
+
+    #[test]
+    fn later_draws_are_nearer() {
+        let mut two = page_quad(Rect::new(0.0, 0.0, 10.0, 10.0), [1.0, 1.0], 1);
+        two.quads.push(two.quads[0]);
+        let d = depths(&[two, Layer::default(), page_quad(Rect::new(0.0, 0.0, 10.0, 10.0), [1.0, 1.0], 2)]);
+        // Background, 2 quads, text, (empty layer's) text, quad, text.
+        let order = [d.bg, d.quads[0], d.quads[1], d.texts[0], d.texts[1], d.quads[2], d.texts[2]];
+        assert!(order.windows(2).all(|w| w[1] < w[0]), "{order:?}");
+        assert!(d.bg < 1.0 && order[6] > 0.0, "inside the depth range, below the clear");
+        assert!((d.quads[0] - d.quads[1] - d.step).abs() < 1e-6);
     }
 }

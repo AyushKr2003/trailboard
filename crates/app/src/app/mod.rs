@@ -69,9 +69,9 @@
 //! - Ctrl+S saves the focused note, or else the whole board, as Markdown in
 //!   `Documents/Trailboard` (`scene::export`, `storage::export`); a note's page
 //!   menu has *Save as Markdown* too.
-//! - Tab (unless keys are going to a page) toggles Solo: the focused card, or
+//! - Shift+Z (unless keys are going to a page) toggles Solo: the focused card, or
 //!   the one in the middle of the view, fills the window and its page lays out at
-//!   the window's size. Esc or Tab returns to the board.
+//!   the window's size. Esc or Shift+Z returns to the board.
 //! - Looks follow Omarchy live (see `theme` and `desktop`): the theme's palette,
 //!   light or dark (pages too), Hyprland's rounding and the desktop text size.
 //! - Spaces: Ctrl+Shift+N new space, Ctrl+PageDown / Ctrl+PageUp next / previous,
@@ -175,7 +175,7 @@ pub(crate) const BAR_CLOSE_MIN: f32 = 96.0;
 /// selected ones do.
 pub(crate) const LABELS_ALL_BELOW: f32 = 0.45;
 /// Height of the Solo title bar, in overlay px (scaled by `ui()`).
-/// None: the page fills the whole window (Tab or Esc goes back).
+/// None: the page fills the whole window (Shift+Z or Esc goes back).
 pub(crate) const READ_BAR: f32 = 0.0;
 
 /// A card moving between the board and Solo (`scene::read::morph`).

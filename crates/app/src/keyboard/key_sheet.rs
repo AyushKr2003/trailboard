@@ -116,7 +116,6 @@ const FIXED: &[(&str, &[(&str, &str)])] = &[
             ("Drag corner", "Resize"),
             ("Double-click title", "Fill the view"),
             ("× · d", "Close"),
-            ("Tab", "Solo (the card fills the window) / back to the board"),
             ("C on a sticky note", "Its next colour"),
         ],
     ),
@@ -824,7 +823,10 @@ mod tests {
     fn sections_follow_the_live_tables() {
         let mut keys = userkeys::Keys::default();
         let all = sections(&keys);
+        let board = &all[0].1;
         let page = &all[1].1;
+        assert!(board.contains(&("Z".to_string(), "Solo (the card fills the window) / back to the board".to_string())));
+        assert!(page.contains(&("Z".to_string(), "Solo (the card fills the window) / back to the board".to_string())));
         assert!(page.contains(&("gg".to_string(), "To the top".to_string())));
         assert!(!all.iter().any(|(n, _)| n.contains("your")), "no own keys yet");
         let bind = |modes: &str, k: &str, t: &str| userkeys::Entry::Bind {

@@ -498,6 +498,8 @@ pub enum Action {
     SelectAll,
     /// The current card fills the view.
     Fill,
+    /// Solo: the current card fills the window, or back to the board.
+    Solo,
     ScrollDown,
     ScrollUp,
     NameTrail,
@@ -819,6 +821,7 @@ pub const NAMED: &[(&str, Action, &str)] = &[
     ("zoom-out", Ac::ZoomOut, "Zoom out"),
     ("fit", Ac::Fit, "Fit everything in view"),
     ("fill", Ac::Fill, "Fill the view with the card"),
+    ("solo", Ac::Solo, "Solo (the card fills the window) / back to the board"),
     ("select", Ac::Select, "Select / deselect the card"),
     ("select-all", Ac::SelectAll, "Select every card"),
     ("arrange", Ac::Arrange, "Move the card (then h j k l; Shift resizes)"),
@@ -977,6 +980,7 @@ pub fn board() -> Bindings<Action> {
         ("v", Select),
         ("<C-a>", SelectAll),
         ("z", Fill),
+        ("Z", Solo),
         // Owner (2026-11-20): d closes and u reopens, as in a page; half a
         // page scrolls with Ctrl+d / Ctrl+u.
         ("d", Close),
@@ -1206,6 +1210,7 @@ pub fn page() -> Bindings<Action> {
         ("gf", ViewSource),
         ("gd", DownloadPage),
         ("<F11>", Fullscreen),
+        ("Z", Solo),
         ("<F12>", Inspect),
         ("<C-S-i>", Inspect),
         ("/", Find),
@@ -1285,6 +1290,7 @@ pub fn visual() -> Bindings<Action> {
         ("<Esc>", CaretBack),
         (":", CommandLine),
         ("<F11>", Fullscreen),
+        ("Z", Solo),
         ("<F12>", Inspect),
         ("<C-S-i>", Inspect),
     ];
@@ -1485,6 +1491,10 @@ mod tests {
         assert_eq!(get("<S-Down>"), Some(Action::Pan(Dir::Down)));
         assert_eq!(get("f"), Some(Action::LinkHints));
         assert_eq!(get("F"), Some(Action::Fit));
+        assert_eq!(get("z"), Some(Action::Fill));
+        assert_eq!(get("Z"), Some(Action::Solo));
+        assert_eq!(visual().lookup(&parse("Z").unwrap()), Lookup::Exact(Action::Solo));
+        assert_eq!(Action::named("solo"), Some(Action::Solo));
         assert_eq!(get("q"), Some(Action::Quit));
         assert_eq!(get("Q"), None, "Shift+Q never quit");
         assert_eq!(get("<C-S-z>"), Some(Action::Redo));
@@ -1623,6 +1633,7 @@ mod tests {
         assert_eq!(feed("gf"), Outcome::Run { action: Action::ViewSource, count: None });
         assert_eq!(feed("gd"), Outcome::Run { action: Action::DownloadPage, count: None });
         assert_eq!(feed("<F11>"), Outcome::Run { action: Action::Fullscreen, count: None });
+        assert_eq!(feed("Z"), Outcome::Run { action: Action::Solo, count: None });
         assert_eq!(feed("<F12>"), Outcome::Run { action: Action::Inspect, count: None });
         assert_eq!(feed("<C-S-i>"), Outcome::Run { action: Action::Inspect, count: None });
         assert_eq!(feed("yd"), Outcome::Run { action: Action::Copy(Yank::Site, false), count: None });

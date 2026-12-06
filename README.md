@@ -253,7 +253,7 @@ misses them. For each new CEF release that the `cef` crate supports:
 | `h` `j` `k` `l` | Move between cards |
 | `Enter` · `Esc` | Type in the page · back to the board |
 | `f` | Follow a link by keyboard |
-| `Tab` | Solo: the page fills the window |
+| `Shift+Z` | Solo: the page fills the window |
 | `Ctrl+B` · `T` · `S` | Trails sidebar · Tidy · Fold a trail |
 | `A` · `Shift+A` | Join a card to a trail (by its letters) · cut it out |
 | `gl` | Link a card to a card of another trail, keeping both trails |

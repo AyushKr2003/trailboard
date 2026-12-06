@@ -489,8 +489,8 @@ impl App {
         }
     }
 
-    /// Read card `id`: it fills the window and gets focus. Keys stay with the
-    /// board (Tab returns) until the page is clicked; other keys reach the page.
+    /// Read card `id`: it fills the window and gets focus. Our page keys
+    /// apply (*Page* mode: Shift+Z or Esc returns); other keys reach the page.
     pub(crate) fn read_card(&mut self, id: NodeId) {
         if self.scene.node(id).is_none() {
             return;
@@ -512,7 +512,7 @@ impl App {
         self.set_page_keys(PageKeys::Page);
     }
 
-    /// Tab: read the focused card (or the one in the middle of the view), or go back to the board.
+    /// Shift+Z: read the focused card (or the one in the middle of the view), or go back to the board.
     pub(crate) fn toggle_read(&mut self) {
         self.link_hints = None;
         if self.read.is_some() {

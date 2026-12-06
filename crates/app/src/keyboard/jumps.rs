@@ -451,6 +451,7 @@ impl App {
                 }
             }
             KeyAction::Fullscreen => self.toggle_fullscreen(),
+            KeyAction::Solo => self.toggle_read(),
             KeyAction::Inspect => self.toggle_inspector(None),
             KeyAction::Media(op) => self.media_op(op.times(count.unwrap_or(1))),
             KeyAction::Find => self.open_find(false),

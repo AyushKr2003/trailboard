@@ -919,6 +919,7 @@ impl App {
             KeyAction::Select if idle => self.toggle_mark(),
             KeyAction::SelectAll => self.selection.select_all(&self.scene),
             KeyAction::Fill if idle && self.read.is_none() => self.fill_current(),
+            KeyAction::Solo if idle => self.toggle_read(),
             KeyAction::NameTrail if idle => self.ask_trail_name(),
             KeyAction::TrailColour if idle => self.cycle_trail_colour(),
             KeyAction::JoinTrail if idle => self.start_card_pick(false),

@@ -11,6 +11,11 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 
 ### Changed
 
+- **Solo is Shift+Z, not Tab.** Shift+Z puts the current card in Solo and
+  brings it back, from the board or from inside a page (Esc still goes
+  back too); Tab no longer does anything on the board. Solo is now a
+  key action like the others, so it shows in the F1 sheet and can be
+  rebound in the keys file (`solo`).
 - **Uses much less memory, most of all on laptops with integrated
   graphics.** Trailboard now asks for GPU memory in small blocks
   (4–16 MB, was 128–256 MB): with two cards open it holds ~94 MB of

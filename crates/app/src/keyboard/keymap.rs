@@ -483,6 +483,7 @@ mod tests {
         let one = |s: &str| parse(s).unwrap().into_iter().next();
         assert_eq!(chord("j"), one("j"));
         assert_eq!(chord("shift+j"), one("J"));
+        assert_eq!(chord("shift+z"), one("Z"));
         assert_eq!(chord("ctrl+shift+z"), one("<C-S-z>"));
         assert_eq!(chord("ctrl+z"), one("<C-z>"));
         assert_eq!(chord("5"), one("5"));

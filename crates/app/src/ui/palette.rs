@@ -113,7 +113,7 @@ pub const COMMANDS: &[CommandInfo] = &[
     c(Command::LinkCard, "Link to a card…", "gl", "connect both trails cross link see also relate"),
     c(Command::LeaveTrail, "Cut a trail line…", "Shift+A", "leave trail ungroup untrail remove cut out split detach disconnect tab group"),
     c(Command::Sidebar, "Trails sidebar", "Ctrl+B", "list tree panel"),
-    c(Command::Read, "Solo", "Tab", "read mode fullscreen focus fill window alone"),
+    c(Command::Read, "Solo", "Shift+Z", "read mode fullscreen focus fill window alone"),
     c(Command::LinkHints, "Follow a link", "f", "link hints keyboard"),
     c(Command::Arrange, "Move or resize card", "M", "arrange keyboard"),
     c(Command::SaveMarkdown, "Save as Markdown", "Ctrl+S", "export file"),

@@ -1397,10 +1397,6 @@ impl App {
                     }
                     true
                 }
-                Some(KeyCode::Tab) if !ctrl && !alt && !shift && !self.typing() => {
-                    self.toggle_read();
-                    true
-                }
                 // Passthrough: Shift+Esc gives our keys back; a plain Esc is the page's.
                 Some(KeyCode::Escape) if self.typing() && self.page_keys == PageKeys::Passthrough && shift => {
                     self.set_page_keys(PageKeys::Page);

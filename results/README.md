@@ -2,9 +2,9 @@
 
 Written by the bench workflow after every run.
 
-## Bench: Trailboard 2f59cb5 against 5 browsers
+## Bench: Trailboard 51428c7 against 5 browsers
 
-20261129-1731 · 3 runs each, medians · each case on its own runner · [workflow run](https://github.com/AyushKr2003/trailboard/actions/runs/46289874293)
+20261206-0735 · 3 runs each, medians · each case on its own runner · [workflow run](https://github.com/AyushKr2003/trailboard/actions/runs/47623480100)
 
 ✅ No regression against earlier runs on the same CPU.
 
@@ -12,78 +12,79 @@ Not run, by design (see browsers.toml): gnome-web (video-vp9, video-av1, video-h
 
 ### idle
 
-Runner: 4 × Intel(R) Xeon(R) 6975P-C, 15 GB; compared with 20261129-1156-14cf405-46259575475.
+Runner: 4 × Intel(R) Xeon(R) 6975P-C, 15 GB; compared with 20261129-1731-2f59cb5-46289874293.
 
 | Program | Engine | Memory (PSS) | Peak | CPU % of a core | Processes | Start | Change (same CPU) |
 |---|---|---|---|---|---|---|---|
-| **trailboard** | Blink (CEF) | 534 MB | 583 MB | 0.3 | 9 | 0.21 s | mem -11%, CPU +50% |
-| falkon | Blink (Qt WebEngine) | 408 MB | 409 MB | 10.0 | 5 | 0.21 s | mem -1%, CPU -2% |
-| gnome-web | WebKit | 434 MB | 437 MB | 0.0 | 8 | 0.32 s | mem -0% |
-| chrome | Blink | 437 MB | 497 MB | 0.6 | 12 | 0.32 s | mem -1%, CPU +0% |
-| brave | Blink | 469 MB | 484 MB | 0.9 | 12 | 0.32 s | mem -0%, CPU +0% |
-| firefox | Gecko | 739 MB | 867 MB | 4.8 | 10 | 0.83 s | mem -0%, CPU -2% |
+| **trailboard** | Blink (CEF) | 532 MB | 569 MB | 0.4 | 9 | 0.21 s | mem -0%, CPU +33% |
+| falkon | Blink (Qt WebEngine) | 410 MB | 410 MB | 10.3 | 5 | 0.21 s | mem +0%, CPU +3% |
+| gnome-web | WebKit | 434 MB | 437 MB | 0.0 | 8 | 0.31 s | mem +0% |
+| chrome | Blink | 437 MB | 495 MB | 0.7 | 12 | 0.32 s | mem +0%, CPU +17% |
+| brave | Blink | 465 MB | 484 MB | 1.0 | 12 | 0.32 s | mem -1%, CPU +11% |
+| firefox | Gecko | 671 MB | 807 MB | 4.7 | 9 | 0.93 s | mem -9%, CPU -2% |
 
 ### still
+
+Runner: 4 × Intel(R) Xeon(R) 6975P-C, 15 GB; compared with 20261129-1731-2f59cb5-46289874293.
+
+| Program | Engine | Memory (PSS) | Peak | CPU % of a core | Processes | Start | Change (same CPU) |
+|---|---|---|---|---|---|---|---|
+| **trailboard** | Blink (CEF) | 642 MB | 705 MB | 0.3 | 14 | 0.21 s | mem -1%, CPU -25% |
+| falkon | Blink (Qt WebEngine) | 421 MB | 434 MB | 0.3 | 5 | 0.21 s | mem -3%, CPU +0% |
+| chrome | Blink | 531 MB | 590 MB | 0.3 | 18 | 0.32 s | mem -3%, CPU +0% |
+| brave | Blink | 556 MB | 575 MB | 0.1 | 17 | 0.32 s | mem -2%, CPU +0% |
+| firefox | Gecko | 752 MB | 871 MB | 3.3 | 15 | 0.94 s | mem -8%, CPU -30% |
+| gnome-web | WebKit | 1003 MB | 1055 MB | 0.1 | 38 | 0.31 s | mem -1% |
+
+### video-vp9
 
 Runner: 4 × Intel(R) Xeon(R) 6975P-C, 15 GB; compared with 20261129-1634-98a7a41-46284514629.
 
 | Program | Engine | Memory (PSS) | Peak | CPU % of a core | Processes | Start | Change (same CPU) |
 |---|---|---|---|---|---|---|---|
-| **trailboard** | Blink (CEF) | 646 MB | 708 MB | 0.4 | 14 | 0.21 s | mem -9%, CPU +33% |
-| falkon | Blink (Qt WebEngine) | 433 MB | 448 MB | 0.3 | 5 | 0.21 s |  |
-| chrome | Blink | 547 MB | 607 MB | 0.3 | 18 | 0.32 s | mem +3%, CPU -25% |
-| brave | Blink | 565 MB | 582 MB | 0.1 | 17 | 0.32 s |  |
-| firefox | Gecko | 817 MB | 916 MB | 4.7 | 16 | 0.83 s |  |
-| gnome-web | WebKit | 1009 MB | 1175 MB | 0.0 | 38 | 0.32 s |  |
-
-### video-vp9
-
-Runner: 4 × AMD EPYC 9V45 96-Core Processor, 15 GB; compared with 20261129-1156-14cf405-46259575475.
-
-| Program | Engine | Memory (PSS) | Peak | CPU % of a core | Processes | Start | Change (same CPU) |
-|---|---|---|---|---|---|---|---|
-| **trailboard** | Blink (CEF) | 608 MB | 612 MB | 92.7 | 9 | 0.21 s | mem -2%, CPU +2% |
-| falkon | Blink (Qt WebEngine) | 486 MB | 491 MB | 167.3 | 5 | 0.21 s | mem -3%, CPU -1% |
-| chrome | Blink | 498 MB | 557 MB | 32.1 | 12 | 0.23 s | mem +0%, CPU +5% |
-| brave | Blink | 515 MB | 524 MB | 29.8 | 12 | 0.34 s | mem -1%, CPU +1% |
-| firefox | Gecko | 807 MB | 917 MB | 34.4 | 11 | 0.73 s | mem -2%, CPU -5% |
+| **trailboard** | Blink (CEF) | 615 MB | 620 MB | 126.8 | 9 | 0.21 s | mem -0%, CPU +2% |
+| falkon | Blink (Qt WebEngine) | 487 MB | 491 MB | 196.2 | 5 | 0.21 s |  |
+| chrome | Blink | 498 MB | 557 MB | 39.5 | 12 | 0.22 s | mem +1%, CPU -2% |
+| brave | Blink | 517 MB | 524 MB | 39.0 | 12 | 0.32 s |  |
+| firefox | Gecko | 759 MB | 816 MB | 49.8 | 10 | 0.82 s |  |
 
 ### video-av1
 
-Runner: 4 × Intel(R) Xeon(R) 6975P-C, 15 GB; compared with 20261129-1643-9922c8e-46285380729.
+Runner: 4 × Intel(R) Xeon(R) 6975P-C, 15 GB; compared with 20261129-1731-2f59cb5-46289874293.
 
 | Program | Engine | Memory (PSS) | Peak | CPU % of a core | Processes | Start | Change (same CPU) |
 |---|---|---|---|---|---|---|---|
-| **trailboard** | Blink (CEF) | 639 MB | 642 MB | 111.5 | 9 | 0.21 s | mem -3%, CPU +7% |
-| chrome | Blink | 530 MB | 588 MB | 34.2 | 12 | 0.34 s | mem -0%, CPU +10% |
-| brave | Blink | 549 MB | 550 MB | 32.4 | 12 | 0.32 s | mem -1%, CPU +10% |
-| falkon | Blink (Qt WebEngine) | 568 MB | 591 MB | 176.5 | 5 | 0.21 s | mem -2%, CPU +9% |
-| firefox | Gecko | 869 MB | 951 MB | 50.1 | 11 | 0.82 s | mem -1%, CPU +8% |
+| **trailboard** | Blink (CEF) | 644 MB | 649 MB | 109.6 | 9 | 0.21 s | mem +1%, CPU -2% |
+| chrome | Blink | 529 MB | 588 MB | 33.2 | 12 | 0.34 s | mem -0%, CPU -3% |
+| brave | Blink | 549 MB | 552 MB | 32.4 | 12 | 0.32 s | mem +0%, CPU +0% |
+| falkon | Blink (Qt WebEngine) | 612 MB | 644 MB | 177.5 | 5 | 0.21 s | mem +8%, CPU +1% |
+| firefox | Gecko | 798 MB | 880 MB | 48.2 | 10 | 0.82 s | mem -8%, CPU -4% |
 
 ### video-h264
 
-Runner: 4 × AMD EPYC 7763 64-Core Processor, 15 GB; compared with 20261125-1734-ea5b59f-45665317928.
+Runner: 4 × Intel(R) Xeon(R) 6975P-C, 15 GB; compared with 20261129-1634-98a7a41-46284514629.
 
 | Program | Engine | Memory (PSS) | Peak | CPU % of a core | Processes | Start | Change (same CPU) |
 |---|---|---|---|---|---|---|---|
-| **trailboard** | Blink (CEF) | 632 MB | 640 MB | 139.6 | 9 | 0.32 s | mem -1%, CPU -63% |
-| falkon | Blink (Qt WebEngine) | 512 MB | 514 MB | 241.5 | 5 | 0.32 s | mem +0%, CPU -5% |
-| chrome | Blink | 520 MB | 582 MB | 45.1 | 13 | 0.33 s | mem -1%, CPU -2% |
-| brave | Blink | 540 MB | 547 MB | 43.1 | 12 | 0.44 s | mem -1%, CPU -2% |
-| firefox | Gecko | 822 MB | 881 MB | 59.4 | 11 | 1.26 s | mem +455% |
+| **trailboard** | Blink (CEF) | 632 MB | 638 MB | 118.7 | 9 | 0.21 s | mem -3%, CPU -4% |
+| falkon | Blink (Qt WebEngine) | 506 MB | 513 MB | 185.2 | 5 | 0.22 s |  |
+| chrome | Blink | 517 MB | 577 MB | 32.8 | 12 | 0.22 s | mem +0%, CPU -6% |
+| brave | Blink | 539 MB | 542 MB | 31.2 | 12 | 0.33 s | mem -0%, CPU +1% |
+| firefox | Gecko | 782 MB | 834 MB | 47.6 | 10 | 0.82 s |  |
 
 ### pan
 
-Runner: 4 × AMD EPYC 7763 64-Core Processor, 15 GB; compared with 20261129-1643-9922c8e-46285380729.
+Runner: 4 × AMD EPYC 9V45 96-Core Processor, 15 GB; compared with 20261129-1634-98a7a41-46284514629.
 
 | Program | Engine | Memory (PSS) | Peak | CPU % of a core | Processes | Start | Change (same CPU) |
 |---|---|---|---|---|---|---|---|
-| **trailboard** | Blink (CEF) | 786 MB | 792 MB | 176.8 | 14 | 0.23 s | mem -2%, CPU -5% |
+| **trailboard** | Blink (CEF) | 785 MB | 790 MB | 115.9 | 14 | 0.23 s | mem -4%, CPU -5% |
 
 ## Trailboard over time (newest first)
 
 | Run | Trailboard | idle mem / CPU | still mem / CPU | video-vp9 mem / CPU | video-av1 mem / CPU | video-h264 mem / CPU | pan mem / CPU |
 |---|---|---|---|---|---|---|---|
+| [20261206-0735-5](https://github.com/AyushKr2003/trailboard/actions/runs/47623480100) | `51428c7` | 532 MB / 0.4 % | 642 MB / 0.3 % | 615 MB / 126.8 % | 644 MB / 109.6 % | 632 MB / 118.7 % | 785 MB / 115.9 % |
 | [20261129-1731-2](https://github.com/AyushKr2003/trailboard/actions/runs/46289874293) | `2f59cb5` | 534 MB / 0.3 % | 646 MB / 0.4 % | 608 MB / 92.7 % | 639 MB / 111.5 % | 632 MB / 139.6 % | 786 MB / 176.8 % |
 | [20261129-1643-9](https://github.com/AyushKr2003/trailboard/actions/runs/46285380729) | `9922c8e` | 590 MB / 0.3 % | 709 MB / 0.3 % | 625 MB / 117.5 % | 662 MB / 104.2 % | 653 MB / 114.5 % | 806 MB / 186.6 % |
 | [20261129-1634-9](https://github.com/AyushKr2003/trailboard/actions/runs/46284514629) | `98a7a41` | 589 MB / 1.3 % | 711 MB / 0.3 % | 618 MB / 124.8 % | 672 MB / 108.6 % | 649 MB / 124.1 % | 814 MB / 122.6 % |

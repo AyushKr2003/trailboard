@@ -37,6 +37,12 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   from the orphan `website` branch. The benchmark no longer publishes its
   chart there: each run's results are in its summary and on the `bench`
   branch.
+- **For contributors:** `CONTRIBUTING.md`, `docs/ARCHITECTURE.md`, a code
+  of conduct, issue and pull request templates, and a CI check on pull
+  requests for the crates that need no Chromium. The maintainer's steps
+  moved from the README to `docs/MAINTAINING.md`.
+- The README links the website and says protected video (Widevine) plays
+  in the media build.
 
 ## [0.3.0] - 2026-11-29
 

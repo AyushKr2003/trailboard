@@ -15,7 +15,7 @@
 # --codecs: the standard CEF can't play H.264 or AAC (most video outside
 # YouTube) because those codecs are patent-licensed. This fetches the same
 # CEF version built with them turned on by this repo's `cef-build` branch
-# (GitHub Actions; see the README). --from installs such a build from a
+# (GitHub Actions; see docs/MAINTAINING.md). --from installs such a build from a
 # local tar.bz2 (checked against FILE.sha256 when that file is beside it).
 # Media builds are for your own use: `scripts/bundle.sh` refuses them.
 #

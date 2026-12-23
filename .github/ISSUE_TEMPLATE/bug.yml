@@ -1,0 +1,31 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the page address if it matters and is safe to share.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Output of `trailboard --version`
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes:
+      label: Distribution, desktop and GPU
+      placeholder: Arch, Hyprland (Wayland), Intel Iris Xe
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Crash reports are in ~/.local/share/trailboard/crash.log. Remove private addresses first.

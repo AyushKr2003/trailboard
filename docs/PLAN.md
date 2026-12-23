@@ -218,10 +218,10 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2026-11-29. M16 and M16b closed by the owner;
-`docs/BUGS.md` deleted (in git at `6fd1160`); this plan rewritten short
-(done milestones first, then the open ones; old logs in git). No code
-changed.
+**Last session:** 2026-12-23. Contributor docs (`CONTRIBUTING.md`,
+`docs/ARCHITECTURE.md`, `docs/MAINTAINING.md`), code of conduct, issue and
+pull request templates, and `ci.yml` for pull requests. No behaviour
+changed. Tests, clippy and the new workflow were not run (owner's call).
 
 **Release:** v0.3.0 is out (run 46285383702; the Debian and Ubuntu checks
 needed libxfixes3 and libcairo2). `curl … | bash` from the live release

@@ -224,7 +224,7 @@ mod tests {
     }
 
     /// The engine pins live in three places that must move together (see
-    /// "Updating CEF" in the README): the `cef` crate this is built with,
+    /// "Updating CEF" in docs/MAINTAINING.md): the `cef` crate this is built with,
     /// `scripts/install-cef.sh` and the Arch PKGBUILD.
     #[test]
     fn engine_pins_agree() {

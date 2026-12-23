@@ -41,7 +41,7 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   of conduct, issue and pull request templates, and a CI check on pull
   requests for the crates that need no Chromium. The maintainer's steps
   moved from the README to `docs/MAINTAINING.md`.
-- The README links the website and says protected video (Widevine) plays
+- The README has a demo and new screenshots, links the website and says protected video (Widevine) plays
   in the media build.
 
 ## [0.3.0] - 2026-11-29

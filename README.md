@@ -19,9 +19,15 @@ so every rabbit hole leaves a trail you can see, follow back, and pick up tomorr
 
 <br>
 
-<img src="docs/images/board.png" alt="A Trailboard board: Turbofan opens Jet engine, which branches to Brayton cycle and Frank Whittle, all joined by trail lines">
+<img src="docs/images/demo.webp" alt="Demo: pages open beside each other on a board, fold into a stack, and are found again by search">
 
-<sub>One trail, four pages: Turbofan → Jet engine → Brayton cycle, with a branch to Frank Whittle.</sub>
+<sub>Open pages side by side, fold the trail, find a page, fill the window.</sub>
+
+<br><br>
+
+<img src="docs/images/board.png" alt="A Trailboard board: Linux opens Rust, which branches to Web browser and Browser engine, all joined by trail lines">
+
+<sub>One trail, four pages: Linux → Rust → Web browser, with a branch to Browser engine.</sub>
 
 </div>
 
@@ -74,7 +80,7 @@ Zoom out to see the whole trail, or jump to any card from the palette or sidebar
 
 **Find anything** · `Ctrl+K`
 
-<img src="docs/images/palette.png" alt="The Ctrl+K palette searching for 'whittle'">
+<img src="docs/images/palette.png" alt="The Ctrl+K palette searching for 'browser'">
 
 Cards, closed cards, history (by any word on the page), commands, other spaces.
 

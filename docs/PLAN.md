@@ -228,7 +228,8 @@ needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** M14 (config file) step 1, or M17 (Windows), the owner's pick.
+**Next up:** first the crash in §7. After that: M14 (config file) step 1,
+or M17 (Windows), the owner's pick.
 
 **Backlog:** `:later` lines aren't saved across quits; the messages log
 is this session's only; after Esc clears a find, n starts again from the
@@ -250,7 +251,7 @@ unused icons; letter tiles; a zoom badge on zoomed cards; Ctrl+scroll to
 zoom a page; keyboard selection of several cards; a portal file chooser
 for Save as Markdown; open `crash.log` from the crash toast; undoing the
 close of a stack member puts it back; gi on the settings page misses its
-`input type=search`; retake the README screenshots in the new look.
+`input type=search`.
 
 **Notes:**
 - grim hangs while the display is off and catches the lock screen while
@@ -277,7 +278,14 @@ close of a stack member puts it back; gi on the settings page misses its
 Open problems waiting for a decision or a session. Move an entry into its
 milestone when it is taken up, and delete it here when it is fixed.
 
-- None open.
+- **Crash on a "suboptimal" frame** (found 2026-12-23, off-screen sway
+  on NVIDIA Vulkan, while `grim` captured in a loop). `Renderer::render`
+  in `crates/compositor/src/renderer.rs` called `surface.configure` while
+  still holding the frame from `get_current_texture`; wgpu treats that as
+  fatal ("`SurfaceOutput` … must be dropped before re-configuring").
+  Fix written on the owner's PC, not committed, built or tested: a `suboptimal` flag draws the frame
+  and configures before the next one. To do: `cargo build`, tests, clippy,
+  repeat the capture (`~/.cache/tb-shots/rec.sh`), then a CHANGELOG line.
 
 ## 8. Future ideas
 

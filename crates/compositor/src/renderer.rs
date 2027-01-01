@@ -178,6 +178,8 @@ impl Renderer {
         // that the Vulkan adapter never uses. `WGPU_BACKEND` still decides.
         let order = match wgpu::Backends::from_env() {
             Some(b) => vec![b],
+            // Direct3D 12 is the one every Windows 10 and 11 GPU driver has.
+            None if cfg!(windows) => vec![wgpu::Backends::DX12, wgpu::Backends::VULKAN, wgpu::Backends::GL],
             None => vec![wgpu::Backends::VULKAN, wgpu::Backends::GL],
         };
         let mut found = Err("no backend tried".to_string());

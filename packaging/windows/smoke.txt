@@ -1,0 +1,13 @@
+# What the Windows build runs in CI: open a page, type on the board, quit.
+wait 12000
+cards
+key ctrl+k
+wait 800
+type hello
+wait 1500
+log shot
+wait 4000
+key escape
+mem
+frames
+quit

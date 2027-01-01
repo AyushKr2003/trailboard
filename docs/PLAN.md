@@ -89,7 +89,7 @@ compare Trailboard with Chrome in the same job, never across jobs.
 |---|---|---|
 | ⬜ | M10 Optional extras | See §8; most items on hold |
 | ✅ | **M14 Config file** | One hand-editable `~/.config/trailboard/config.toml`, which can import others, for settings, key bindings and theme; the UI writes it without losing comments |
-| ⬜ | **M17 Windows** | Windows 10 and 11 (x64): Linux-only parts behind platform seams, CEF for Windows, a Windows CI build, a portable zip; Linux unchanged |
+| 🟡 | **M17 Windows** | Windows 10 and 11 (x64): Linux-only parts behind platform seams, CEF for Windows, a Windows CI build, a portable zip; Linux unchanged |
 
 ### Owner decisions that still bind
 
@@ -186,13 +186,10 @@ import = ["keys.toml", "theme.toml"]   # optional
 
 **Open:** per-site settings stay out (lean).
 
-### M17: Windows ⬜
+### M17: Windows 🟡
 
 Linux stays first: every step keeps the Linux build and behaviour as is.
-The code has no `cfg(target_os)` yet. Linux-only parts: `web::sandbox`,
-`web::render_node`, `system/desktop` (Omarchy, `hyprctl`), clipboard
-(primary selection), editor and `xdg-open`, `XDG_*` paths, and the
-install/bundle scripts and media CEF (Linux builds only).
+Still Linux-only: the install/bundle scripts and the media CEF.
 
 **Decisions** (defaults; the owner can change them): Windows 10/11 x64;
 the standard CEF first (no H.264/AAC/HEVC; no Widevine promise); a
@@ -204,14 +201,23 @@ accent, corners *Rounded*; data in `%LOCALAPPDATA%\Trailboard`
 installer or the zip only.
 
 **Steps:**
-- ⬜ 1. **Platform seams:** each Linux-only part behind a module with a
+- ✅ 1. **Platform seams:** each Linux-only part behind a module with a
   Linux and a Windows side; Linux code moves, doesn't change.
-- ⬜ 2. **CEF on Windows:** fetch the pinned `windows64` build, DLLs
-  beside the exe, same exe as sub-process; CEF's sandbox before release.
+  `storage::dirs` (config in `%APPDATA%\Trailboard`; Downloads, Documents,
+  Desktop and Pictures asked of Windows, as OneDrive moves them),
+  `web::sandbox`, the profile lock, `system/desktop` (light/dark and accent
+  from the registry, read at start), `system/process` (opening files),
+  the editor (Notepad, or `$EDITOR` in a console), file URLs, file names
+  Windows refuses, locale, primary selection (none). Only type-checked
+  for `x86_64-pc-windows-msvc`, with the C parts stubbed: not linked, not run.
+- 🟡 2. **CEF on Windows:** fetch the pinned `windows64` build, DLLs
+  beside the exe, same exe as sub-process; CEF's sandbox before release
+  (off until then, and the app says so).
 - ⬜ 3. **Window, GPU, input:** D3D12 (Vulkan fallback), per-monitor
   DPI, IME; Ctrl+Alt is AltGr on many layouts, so linking needs
-  another modifier there.
-- ⬜ 4. **CI:** a `windows-latest` job: build, test, clippy, CEF cached.
+  another modifier there. Follow light/dark and accent live.
+- 🟡 4. **CI** (`.github/workflows/windows.yml`, on the `windows` branch): a `windows-latest` job: build, test, clippy, CEF cached.
+  Some unit tests use Unix paths (`/srv/d`) and will need a Windows case.
 - ⬜ 5. **Run it for real** on Windows: the main flows, a board copied
   from Linux, the script runner.
 - ⬜ 6. **Media CEF for Windows** in `cef-build`; D3D11 decode.
@@ -246,20 +252,24 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2027-01-01. M14 (config file), all six steps: the app reads
-`config.toml` (imports too), makes it from the old files, and saves
-settings into it, and applies edits as they are saved, `[theme]` included. Unit tests, clippy, and a scripted run on a headless
-sway: migration, `:set`, an alias and a binding, restart, a broken file.
-Earlier that day: the crash on a
-"suboptimal" frame (`1d1290e`). Not pushed (the owner says when).
+**Last session:** 2027-01-01. M17 step 1 (platform seams): every Linux-only
+part has a Windows side. Linux: unit tests, clippy, and a scripted run in a
+headless sway (a file with `#` in its name, the editor, `:run`, `:config`).
+Windows: clippy clean for `x86_64-pc-windows-msvc`, with SQLite's and CEF's C
+code stubbed; never linked or run. On the `windows`
+branch, with its build job.
+Earlier that day: M14 (config file) and the crash on a "suboptimal" frame
+(`1d1290e`), on `master`.
 
 **Release:** v0.3.0 is out (run 46285383702; the Debian and Ubuntu checks
 needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** a release, if the owner wants one (the config file, the
-memory work and the "suboptimal" crash fix are unreleased), then M17 (Windows).
+**Next up:** M17 steps 2 and 4 together (CEF for Windows and a
+`windows-latest` CI job): CI is the only Windows machine so far, and the
+first real link and test run. A release first if the owner wants one (the
+config file, the memory work and the crash fix are unreleased).
 
 **Backlog:** `:later` lines aren't saved across quits; the messages log
 is this session's only; after Esc clears a find, n starts again from the
@@ -284,6 +294,11 @@ close of a stack member puts it back; gi on the settings page misses its
 `input type=search`.
 
 **Notes:**
+- Windows type check from Linux: a separate Rust toolchain with the
+  `x86_64-pc-windows-msvc` target, `CC`/`AR` for it set to a script that
+  only makes the output file, and `target.….cef_dll_wrapper.rustc-link-lib`
+  set through `--config` to skip CEF's build. On the owner's machine:
+  `~/.cache/trailboard-win/bin/wincheck target clippy --workspace --all-targets`.
 - grim hangs while the display is off and catches the lock screen while
   locked. CEF needs `XDG_SESSION_TYPE=x11` (no `WAYLAND_DISPLAY`) under
   XWayland.

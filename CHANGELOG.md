@@ -25,6 +25,9 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 
 ### Changed
 
+- **Groundwork for Windows.** The parts that only work on Linux now have a
+  Windows side, and the whole app type-checks for Windows. It hasn't been
+  built or run there yet, and nothing changes on Linux.
 - **`settings.json` and the `keys` file move into `config.toml`** at the
   first start, and are kept as `.bak`. `:keys-file` and `:reload-keys` are
   now `:config` and `:config-reload`; the old names still work.

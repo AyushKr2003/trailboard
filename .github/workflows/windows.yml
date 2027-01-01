@@ -1,0 +1,120 @@
+name: Windows
+
+# Builds Trailboard for Windows (x64), zips it with the standard CEF, gives it
+# a short real run, then runs clippy and the tests. The zip is uploaded before
+# those, so a failing test still leaves a build to try. Nothing is published.
+
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # CEF's wrapper is built with the static C runtime; so must the rest be.
+  RUSTFLAGS: -C target-feature=+crt-static
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: MSVC environment
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" > nul && set" | Where-Object { $_ -match '^(INCLUDE|LIB|LIBPATH|PATH|VC[A-Za-z]*|VS[A-Za-z0-9]*|WindowsSdk[A-Za-z]*|UCRT[A-Za-z]*|UniversalCRT[A-Za-z]*)=' } | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - uses: actions/cache@v4
+        with:
+          path: D:\cef
+          key: cef-windows-${{ hashFiles('crates/web/Cargo.toml') }}
+      - name: Engine folder
+        shell: pwsh
+        # cef-dll-sys downloads the CEF it is pinned to (checked by SHA-1)
+        # into a folder named after its version in here.
+        run: |
+          New-Item -ItemType Directory -Force D:\cef | Out-Null
+          "CEF_PATH=D:\cef" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - name: Build
+        run: cargo build --release --locked -p trailboard
+
+      - name: Bundle
+        shell: pwsh
+        run: |
+          $cef = (Get-ChildItem D:\cef -Recurse -Filter libcef.dll | Select-Object -First 1).DirectoryName
+          if (-not $cef) { throw "no libcef.dll" }
+          New-Item -ItemType Directory out | Out-Null
+          # CEF's runtime, without its headers, sources and import libraries.
+          Get-ChildItem $cef | Where-Object { $_.Name -notin 'include','cmake','libcef_dll','CMakeLists.txt' -and $_.Extension -notin '.lib','.pdb' -and $_.Name -notlike 'bootstrap*' } | Copy-Item -Destination out -Recurse
+          Rename-Item out\CREDITS.html CEF-CREDITS.html
+          Copy-Item target\release\trailboard.exe, packaging\windows\run-with-log.bat, LICENSE-APACHE, README.md, CHANGELOG.md out
+          Get-ChildItem out | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trailboard-windows-x64
+          path: out
+          if-no-files-found: error
+
+      - name: Run it
+        shell: pwsh
+        run: |
+          Remove-Item Env:CEF_PATH
+          New-Item -ItemType Directory run | Out-Null
+          $env:XDG_DATA_HOME = "$PWD\run\data"; $env:XDG_CONFIG_HOME = "$PWD\run\config"
+          $env:TRAILBOARD_SCRIPT = "$PWD\packaging\windows\smoke.txt"; $env:RUST_BACKTRACE = "1"
+          $v = Start-Process out\trailboard.exe -ArgumentList '--version' -PassThru -Wait -RedirectStandardOutput run\version.txt -RedirectStandardError run\version-err.txt
+          Get-Content run\version.txt, run\version-err.txt
+          "--version exit code: $($v.ExitCode)"
+          $p = Start-Process out\trailboard.exe -ArgumentList 'https://example.com' -PassThru -RedirectStandardOutput run\out.txt -RedirectStandardError run\log.txt
+          $null = $p.Handle
+          $shot = $false; $end = (Get-Date).AddSeconds(75)
+          while (-not $p.HasExited -and (Get-Date) -lt $end) {
+            if (-not $shot -and (Select-String -Quiet 'script log: shot' run\log.txt)) {
+              $shot = $true
+              Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $i.Save("$PWD\run\shot.png")
+            }
+            Start-Sleep -Milliseconds 300
+          }
+          $late = -not $p.HasExited
+          if ($late) { taskkill /T /F /PID $p.Id }
+          Get-Content run\log.txt
+          if (Test-Path run\data\Trailboard\crash.log) { Get-Content run\data\Trailboard\crash.log; Copy-Item run\data\Trailboard\crash.log run }
+          if ($late) { throw "still running after 75 s" }
+          $p.WaitForExit()
+          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+          if (-not $shot) { throw "never got to the screenshot" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: run-log
+          path: |
+            run/*.txt
+            run/*.png
+            run/crash.log
+          if-no-files-found: ignore
+
+      - name: Clippy
+        if: always()
+        run: cargo clippy --release --locked --all-targets -- -D warnings
+      - name: Test
+        if: always()
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\target\release;$env:PATH"
+          cargo test --release --locked --no-fail-fast

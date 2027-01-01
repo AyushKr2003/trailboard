@@ -54,6 +54,9 @@ neighbours, and keep each folder to one area.
   thread: it uses locks and atomics, and must never touch a page's `Rc` state.
 - CEF → app communication goes through `web::drain_events()`; don't call app code from CEF callbacks.
 - Upload page textures only when `PaintFrame::serial` changes.
+- Where systems differ, split by module (`sandbox/`, `system/desktop/`) or by
+  a pair of `cfg` functions with one signature, not by `cfg` inside callers.
+  Folders come from `storage::dirs`, never `$HOME` or `XDG_*` directly.
 - Persisted formats carry a `version`; add migrations instead of breaking old files.
 - Put pure logic (layout, placement, Tidy, search ranking) in `scene`/`storage` with unit tests.
 
@@ -84,6 +87,8 @@ Kill the app with `pkill -x trailboard`, never `pkill -f`, which matches your ow
 ## Branches and GitHub Pages
 
 - `master`: the app. `release`: pushing to it publishes a release.
+- `windows`: the app with the Windows port under way (PLAN.md M17), from
+  `master`; pushing to it builds the Windows zip and runs it.
 - `cef-build`, `bench`, `website`: orphan branches with their own tools and CI
   (the media engine build, the benchmark, the website).
 - GitHub Pages (<https://ayushkr2003.github.io/trailboard/>) serves only the

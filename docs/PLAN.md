@@ -218,18 +218,21 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2026-12-23. Contributor docs (`CONTRIBUTING.md`,
-`docs/ARCHITECTURE.md`, `docs/MAINTAINING.md`), code of conduct, issue and
-pull request templates, and `ci.yml` for pull requests. No behaviour
-changed. Tests, clippy and the new workflow were not run (owner's call).
+**Last session:** 2027-01-01. Fixed the crash on a "suboptimal" frame
+(`Renderer::render` configures the surface before the next frame, not while
+holding this one). Tests and clippy pass. Checked with `grim` in a loop on
+a headless sway with an animated page: on NVIDIA the old code crashed with
+the reported error and the fixed code ran through three times; Intel never
+crashed. With the suboptimal path forced, the fixed code drew on through
+30+ such frames on each GPU.
 
 **Release:** v0.3.0 is out (run 46285383702; the Debian and Ubuntu checks
 needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** first the crash in §7. After that: M14 (config file) step 1,
-or M17 (Windows), the owner's pick.
+**Next up:** M14 (config file) step 1, or M17 (Windows), the owner's
+pick.
 
 **Backlog:** `:later` lines aren't saved across quits; the messages log
 is this session's only; after Esc clears a find, n starts again from the
@@ -278,14 +281,7 @@ close of a stack member puts it back; gi on the settings page misses its
 Open problems waiting for a decision or a session. Move an entry into its
 milestone when it is taken up, and delete it here when it is fixed.
 
-- **Crash on a "suboptimal" frame** (found 2026-12-23, off-screen sway
-  on NVIDIA Vulkan, while `grim` captured in a loop). `Renderer::render`
-  in `crates/compositor/src/renderer.rs` called `surface.configure` while
-  still holding the frame from `get_current_texture`; wgpu treats that as
-  fatal ("`SurfaceOutput` … must be dropped before re-configuring").
-  Fix written on the owner's PC, not committed, built or tested: a `suboptimal` flag draws the frame
-  and configures before the next one. To do: `cargo build`, tests, clippy,
-  repeat the capture (`~/.cache/tb-shots/rec.sh`), then a CHANGELOG line.
+None open.
 
 ## 8. Future ideas
 

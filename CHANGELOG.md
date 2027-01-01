@@ -27,6 +27,12 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   ~13 MB, more with software rendering). With `TRAILBOARD_PERF` set, a
   `mem:` line every 10 s says where the main process's memory is.
 
+### Fixed
+
+- **A crash when the display reports a "suboptimal" frame** (seen during
+  repeated screen captures on NVIDIA): the frame is drawn as usual and the
+  window's surface is set up again before the next one.
+
 ### Docs
 
 - The performance work and the CI benchmark (PLAN.md M16, M16b) are closed; `docs/BUGS.md`, its

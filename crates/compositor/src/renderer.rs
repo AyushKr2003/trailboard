@@ -140,6 +140,8 @@ pub struct Renderer {
     /// When the last frame was presented: frames in quick succession (video,
     /// panning) are drawn straight to the screen, skipping the canvas copy.
     last_present: Option<std::time::Instant>,
+    /// The last frame was suboptimal: configure the surface before the next.
+    suboptimal: bool,
     /// Pixels of each page changed since the last frame presented (texture
     /// px: x, y, w, h); `None` for the whole page.
     page_damage: HashMap<u64, Option<[u32; 4]>>,
@@ -456,6 +458,7 @@ impl Renderer {
             last_layout: None,
             shown_layout: None,
             last_present: None,
+            suboptimal: false,
             page_damage: HashMap::new(),
         })
     }
@@ -834,10 +837,15 @@ impl Renderer {
             }
         }
 
+        if std::mem::take(&mut self.suboptimal) {
+            self.surface.configure(&self.device, &self.config);
+        }
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) => f,
             wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
-                self.surface.configure(&self.device, &self.config);
+                // Still good to draw on. Configuring while `f` is held is an
+                // error in wgpu, so that waits for the next frame.
+                self.suboptimal = true;
                 f
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {

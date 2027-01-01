@@ -185,6 +185,10 @@ to below HD or refuse it.
 
 The rest (settings, downloads, history, blocking, where your data lives) is in the **[guide](docs/GUIDE.md)**.
 
+Settings, colours and your own keys can also be edited by hand, in
+`~/.config/trailboard/config.toml`: `:config` opens it, and saving applies
+it. Every key is in the [guide](docs/GUIDE.md#the-config-file).
+
 ## Your data
 
 Boards, history and the browser profile live in `~/.local/share/trailboard/`.

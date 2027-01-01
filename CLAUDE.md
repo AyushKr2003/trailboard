@@ -36,7 +36,7 @@ neighbours, and keep each folder to one area.
   clipboard, find/zoom, dialogs, file chooser, permissions, cookies,
   inspector, downloads), `ui/` (chrome, theme, icons, HUD, menus, omnibox,
   palette, messages), `builtin/` (the app's own HTML pages), `system/`
-  (desktop, launch, crash, filter lists), `dev/` (script runner, perf).
+  (desktop, config file watching, launch, crash, filter lists), `dev/` (script runner, perf).
   `App`'s fields and methods are `pub(crate)`; imports are explicit, no
   `use super::*` outside tests.
 - `scene/src/`: `board/`, `trails/`, `input/`, `pages/`, `prefs/`; `lib.rs`

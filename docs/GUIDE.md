@@ -6,6 +6,7 @@ data lives. For the short version, see the [README](../README.md).
 - [Keys and actions](#keys-and-actions)
 - [Cards and labels](#cards-and-labels)
 - [History, downloads, blocking, settings](#history-downloads-blocking-settings)
+- [The config file](#the-config-file)
 - [Running it](#running-it)
 - [Tests](#tests)
 
@@ -47,7 +48,7 @@ with *Welcome page* in Ctrl+K.
 | Marks: come back to a spot | In a page, m then a lower-case letter marks where the page is scrolled (the scroll area too); ' then the letter scrolls back there, loading the page again if the card has moved on. m then an upper-case letter (M on the board, where m moves the card) marks the board spot: the space, the card and the view; ' then that letter goes back, from any space. '' goes back to where the last jump left from (another card, a mark), and again returns. Marks are kept across restarts; `:mark a`, `:to-mark A` |
 | Saved pages (named, like bookmarks) | `:save-page` saves the current page under its title, `:save-page Rust docs` under a name (the same name replaces it). b lists them to open one here, B beside the card (on the board and in a page; the newest first, type to narrow); Shift+Delete forgets the highlighted one. `:saved name`, `:saved-beside name`. Kept in `saved.json`, shared by every space |
 | Your own keys | `:config` opens `~/.config/trailboard/config.toml` in your text editor. Keys go in a table for their mode, `[keys.page]` (board, page, insert, hints, command, visual; `[keys."board,page"]` for both), one a line: `gs = "open https://e.com/{url}"`, and `d = ""` unbinds. Short names go in `[aliases]`: `play = "run mpv {url}"`. Keys are written `gs`, `<C-p>` (Ctrl+P), `<A-x>` (Alt+X), `<S-Tab>`, `<Space>`, `<F5>`, in quotes unless they are plain letters; in insert, hints and command a binding is one key with Ctrl or Alt, or an F key. A command is a key's name (`scroll-down`, `top`, `next-card`, `hints-here`…), an alias or a `:` command line, several chained with `\|`; `{url}` and `{title}` are the current page's. Saving the file applies it (a wrong line is named with its number; the rest still load). `:bind`, `:unbind`, `:alias` (`:bind page gs reload`) do the same until restart. The F1 sheet lists every key as bound, yours included; after a key that starts others (g, ;, m) a panel lists what can follow |
-| The config file | `~/.config/trailboard/config.toml` holds the settings, keys and aliases; those at their default are shown after a `#`. The settings page and `:set` write it too, changing only that value. To split it, name other files at the top: `import = ["keys.toml", "~/dotfiles/more.toml"]` (relative to the file naming them); later ones go over earlier ones, and the file itself over them all. Saving it applies it at once (the page language reaches sites after a restart); `:config` opens it and `:config-reload` reads it again. A wrong line is reported and the rest still load; if the whole file can't be read, nothing changes, and a start uses the last one that worked. The files from before 0.4 (`settings.json`, `keys`) are moved into it and kept as `.bak` |
+| The config file | `:config` opens `~/.config/trailboard/config.toml` in your text editor: settings, colours, keys and aliases, applied when you save it. See [The config file](#the-config-file) |
 | Start a program on a page or link | `:run program words…` starts it without a shell (quote words with spaces), `{url}` and `{title}` filled in; `:hint command` labels the links and runs the command on the one you choose with `{hint-url}` its address (`:hint-many` until Esc). For example, in `config.toml`: `play = "run mpv {hint-url}"` under `[aliases]` and `";v" = "hint play"` under `[keys.page]` |
 | Close / reopen / clone cards from a page | d closes the card and goes on to the next one (or Ctrl+W then c or q); u reopens the last closed card (a number reopens that many); co closes every other card in the space after asking (`:card-only`; `:undo` brings them back); gC opens the page again beside it (`:clone`) |
 | Type in a page | click a field, choose one with f, or press gi (first field) or i (anywhere); the ring turns green and the title says *Insert*. Esc leaves the field and gives the keys back; Esc again goes to the board. While typing, Ctrl+W deletes the word before the caret, Ctrl+U back to the line's start and Ctrl+H a character, as in our own fields; Ctrl+R goes to the page (no reload) |
@@ -217,13 +218,111 @@ its wallpaper (for *Board background: Photo*) and, with *Corners: Follow
 Hyprland*, Hyprland's window rounding. Elsewhere it uses a dark palette with
 a yellow accent.
 
-`[theme]` in the config file (`:config`) goes over that: `accent = "#7aa2f7"`
-sets a colour (`background`, `foreground`, `accent`, `selection`, `muted`,
-`red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `magenta`), and the ones
-you leave out keep following the desktop. `mode = "light"` or `"dark"` holds
-Trailboard to one, with the theme's colours made to fit if it is the other
-kind; `"follow"` is the default. Panels, lines and text strengths are worked
-out from the result.
+`[theme]` in [the config file](#the-config-file) goes over that.
+
+## The config file
+
+`~/.config/trailboard/config.toml` (`$XDG_CONFIG_HOME/trailboard/`) holds
+the settings, theme colours, keys and aliases, in [TOML](https://toml.io).
+The first start makes it, with every setting in it; those at their default
+are shown after a `#`. `:config` opens it in your text editor.
+
+- **Saving it applies it at once** (the page language reaches sites after a
+  restart). `:config-reload` reads it again by hand.
+- The settings page and `:set` write it too, changing only that value; your
+  notes and order stay.
+- A wrong line is reported with its file and number (also in `:messages`)
+  and the rest still loads. If the whole file can't be read, nothing
+  changes, and a start uses the last one that worked.
+
+```toml
+version = 1
+
+[general]
+default_zoom = 110
+
+[theme]
+accent = "#7aa2f7"
+
+[keys.page]
+gs = "open https://web.archive.org/web/{url}"
+d = ""                     # unbinds d
+";v" = "hint play"
+
+[aliases]
+play = "run mpv {hint-url}"
+```
+
+### Settings
+
+| Table | Key | Values | Default |
+|---|---|---|---|
+| `[general]` | `new_card` | `"address_bar"`, `"start_page"` | `"address_bar"` |
+| | `default_zoom` | 25 to 500 (percent) | `100` |
+| | `language` | `"system"` or a tag from the settings page's list (`"en-GB"`, `"hi-IN"`…) | `"system"` |
+| | `spellcheck` | `true`, `false` | `true` |
+| | `live_pages` | 1 to 64 cards kept awake | `6` |
+| | `scroll_speed` | `"slow"`, `"normal"`, `"fast"`, `"faster"` | `"normal"` |
+| `[look]` | `page_colours` | `"theme"`, `"light"`, `"dark"` | `"theme"` |
+| | `corners` | `"rounded"`, `"hyprland"`, `"custom"` | `"rounded"` |
+| | `corner_radius` | 0 to 24 (px), for `corners = "custom"` | `10` |
+| | `board_background` | `"mood"`, `"photo"`, `"plain"` | `"mood"` |
+| | `space_panel` | `true`, `false` | `true` |
+| | `mode_label` | `"ring"`, `"chip"` | `"ring"` |
+| `[privacy]` | `history` | `true`, `false` | `true` |
+| | `block_ads` | `true`, `false` | `true` |
+| | `block_third_party_cookies` | `true`, `false` | `false` |
+| | `do_not_track` | `true`, `false` | `false` |
+| `[permissions]` | `javascript` | `true`, `false` | `true` |
+| | `images` | `true`, `false` | `true` |
+| | `camera` | `"ask"`, `"allow"`, `"block"` | `"ask"` |
+| | `microphone` | `"ask"`, `"allow"`, `"block"` | `"ask"` |
+| | `location` | `"ask"`, `"allow"`, `"block"` | `"ask"` |
+| | `notifications` | `"ask"`, `"allow"`, `"block"` | `"ask"` |
+| `[network]` | `proxy` | `"system"`, `"direct"`, `"custom"` | `"system"` |
+| | `proxy_server` | `"host:port"` or `"socks5://host:port"`, for `proxy = "custom"` | `""` |
+| `[downloads]` | `download_to` | `"downloads"`, `"desktop"`, `"ask"` | `"downloads"` |
+| `[search]` | `engine` | `"duckduckgo"`, `"google"`, `"bing"`, `"brave"`, `"startpage"`, `"ecosia"`, `"kagi"`, `"mojeek"`, `"oscobo"`, `"metager"`, `"gibiru"`, `"swisscows"`, `"wolframalpha"`, `"qwant"`, `"searx"` | `"duckduckgo"` |
+
+Search keywords are a `[[search.keywords]]` each, with `keyword`, `name`
+and a `url` holding `{}` where the search goes. Your first one takes the
+place of the built-in set; `keywords = []` under `[search]` is none at all.
+
+### Theme
+
+Each colour is `"#rrggbb"`; the ones you leave out keep following the
+desktop: `background`, `foreground`, `accent`, `selection`, `muted`, `red`,
+`green`, `yellow`, `orange`, `blue`, `magenta`, `cyan`. Panels, lines and
+text strengths are worked out from them.
+
+`mode = "light"` or `"dark"` holds Trailboard to one, with the theme's
+colours made to fit if it is the other kind. With `"follow"` (the default)
+it is as the desktop is, or as your own `background` is.
+
+### Keys and aliases
+
+A table for each mode: `[keys.board]`, `page`, `insert`, `hints`,
+`command`, `visual`, or several as `[keys."board,page"]`. What can be bound,
+and how keys are written, is under *Your own keys* in
+[Keys and actions](#keys-and-actions).
+
+### Several files
+
+```toml
+import = ["keys.toml", "~/dotfiles/theme.toml"]
+```
+
+goes at the top, above the first `[table]`. Each file is written like
+`config.toml`; a path is relative to the file naming it. Later ones go over
+earlier ones, and `config.toml` over them all, key by key. Imported files
+may import too, and are applied when saved. A setting changed in the app is
+written to the file that sets it.
+
+### From 0.3.0 and before
+
+`settings.json` and the `keys` file are moved into `config.toml` at the
+first start and kept as `settings.json.bak` and `keys.bak`. In the `keys`
+file `bind page gs …` was a line; now it is `gs = "…"` under `[keys.page]`.
 
 ## Running it
 

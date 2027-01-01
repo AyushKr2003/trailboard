@@ -677,6 +677,30 @@ url = "https://x.example/?q={}"
     }
 
     #[test]
+    fn the_guide_lists_every_setting_and_its_default() {
+        let guide = include_str!("../../../docs/GUIDE.md");
+        let mut section = "";
+        let mut listed = Vec::new();
+        for line in guide.lines().skip_while(|l| !l.starts_with("| Table | Key |")).skip(2).take_while(|l| l.starts_with('|')) {
+            let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+            if !cells[0].is_empty() {
+                section = cells[0].trim_matches(['`', '[', ']']);
+            }
+            let (name, default) = (cells[1].trim_matches('`'), cells[3].trim_matches('`'));
+            let c = one(&format!("[{section}]\n{name} = {default}\n"));
+            assert_eq!((c.problems, c.settings), (vec![], Settings::default()), "{line}");
+            listed.push((section, name));
+        }
+        let mut all: Vec<(&str, &str)> = FIELDS.iter().map(|(s, n, _)| (*s, *n)).collect();
+        listed.sort();
+        all.sort();
+        assert_eq!(listed, all);
+        for c in THEME_COLOURS {
+            assert!(guide.contains(&format!("`{c}`")), "{c}");
+        }
+    }
+
+    #[test]
     fn bad_values_keep_their_defaults_and_say_their_line() {
         let c = one(r#"version = "one"
 [general]

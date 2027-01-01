@@ -88,7 +88,7 @@ compare Trailboard with Chrome in the same job, never across jobs.
 | | Milestone | What it gives |
 |---|---|---|
 | ⬜ | M10 Optional extras | See §8; most items on hold |
-| 🟡 | **M14 Config file** | One hand-editable `~/.config/trailboard/config.toml`, which can import others, for settings, key bindings and theme; the UI writes it without losing comments |
+| ✅ | **M14 Config file** | One hand-editable `~/.config/trailboard/config.toml`, which can import others, for settings, key bindings and theme; the UI writes it without losing comments |
 | ⬜ | **M17 Windows** | Windows 10 and 11 (x64): Linux-only parts behind platform seams, CEF for Windows, a Windows CI build, a portable zip; Linux unchanged |
 
 ### Owner decisions that still bind
@@ -112,7 +112,7 @@ compare Trailboard with Chrome in the same job, never across jobs.
   stays for anyone who binds a player in the key file.
 - NVIDIA's Vulkan driver on hybrid laptops stays loaded (2026-11-29).
 
-### M14: Config file 🟡
+### M14: Config file ✅
 
 One file a user can edit by hand for everything they can change. Today:
 `config.toml` for settings and keys (to 0.3.0: `$DATA/settings.json` and
@@ -168,10 +168,10 @@ import = ["keys.toml", "theme.toml"]   # optional
   defaults count. The app reads only `config.toml`. The last config that
   worked is kept in `$DATA/config.good.toml`, for a start with a broken one
   (a typo must not turn a proxy off or history on).
-- 🟡 3. **Writing back** (done with 2, or the settings page would have
+- ✅ 3. **Writing back** (done with 2, or the settings page would have
   lost changes): `configwrite::save` edits only what changed, in the file
-  that sets it, and reads the result back before writing. Left: writing
-  `[theme]` and keys from the app, if anything there ever changes them.
+  that sets it, and reads the result back before writing. Nothing in the app
+  changes `[theme]` or keys, so those are never written.
 - ✅ 4. **Live reload** (2027-01-01): `system/config.rs` watches the
   config's files by inotify (nothing runs until one changes) and applies
   what differs 150 ms after an edit; a file that can't be read changes
@@ -181,7 +181,8 @@ import = ["keys.toml", "theme.toml"]   # optional
   desktop's palette. A `background` alone decides light or dark when
   following; where the mode isn't the desktop theme's own, unset colours
   are made to fit it (background and text from its hue, the rest to 3:1).
-- ⬜ 6. **Docs:** every key in `docs/GUIDE.md`, README, CHANGELOG.
+- ✅ 6. **Docs** (2027-01-01): *The config file* in `docs/GUIDE.md` (a test
+  checks it lists every setting with its default), README, CHANGELOG.
 
 **Open:** per-site settings stay out (lean).
 
@@ -245,7 +246,7 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2027-01-01. M14 steps 1–5: the app reads
+**Last session:** 2027-01-01. M14 (config file), all six steps: the app reads
 `config.toml` (imports too), makes it from the old files, and saves
 settings into it, and applies edits as they are saved, `[theme]` included. Unit tests, clippy, and a scripted run on a headless
 sway: migration, `:set`, an alias and a binding, restart, a broken file.
@@ -257,7 +258,8 @@ needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** M14 step 6 (every config key in the guide, README), then a release. M17 (Windows) after that.
+**Next up:** a release, if the owner wants one (the config file, the
+memory work and the "suboptimal" crash fix are unreleased), then M17 (Windows).
 
 **Backlog:** `:later` lines aren't saved across quits; the messages log
 is this session's only; after Esc clears a find, n starts again from the

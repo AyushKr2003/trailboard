@@ -9,13 +9,25 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 
 ## [Unreleased]
 
+### Added
+
+- **One config file, `~/.config/trailboard/config.toml`**, for settings,
+  keys and aliases. Edit it by hand or keep using the settings page and
+  `:set`, which change only that value and keep your comments. It can be
+  split with `import = ["keys.toml", …]`. Anything wrong is reported with
+  its file and line, and the rest still loads; if the file can't be read
+  at all, the last one that worked is used.
+
 ### Changed
 
+- **`settings.json` and the `keys` file move into `config.toml`** at the
+  first start, and are kept as `.bak`. `:keys-file` opens `config.toml` in
+  your text editor.
 - **Solo is Shift+Z, not Tab.** Shift+Z puts the current card in Solo and
   brings it back, from the board or from inside a page (Esc still goes
   back too); Tab no longer does anything on the board. Solo is now a
   key action like the others, so it shows in the F1 sheet and can be
-  rebound in the keys file (`solo`).
+  rebound in `config.toml` (`solo`).
 - **Uses much less memory, most of all on laptops with integrated
   graphics.** Trailboard now asks for GPU memory in small blocks
   (4–16 MB, was 128–256 MB): with two cards open it holds ~94 MB of
@@ -32,13 +44,6 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 - **A crash when the display reports a "suboptimal" frame** (seen during
   repeated screen captures on NVIDIA): the frame is drawn as usual and the
   window's surface is set up again before the next one.
-
-### Internal
-
-- **The reader for the coming config file** (PLAN.md M14, step 1):
-  `storage::config` reads settings, theme colours, keys and aliases from
-  `config.toml`, which can `import` other files, and says the file and
-  line of anything wrong. The app doesn't use it yet.
 
 ### Docs
 

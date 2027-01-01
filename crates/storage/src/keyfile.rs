@@ -11,8 +11,9 @@
 //! bind page ;v hint play
 //! ```
 //!
-//! The file is the user's: we only write it when it is missing and asked
-//! for (`:keys-file`), with a commented example.
+//! Up to 0.3.0 this was the user's key file. Now keys live in `config.toml`
+//! and the file is read once, to move them there (`configwrite`); `:bind`,
+//! `:unbind` and `:alias` still read their line here.
 
 use std::fs;
 use std::io;
@@ -110,48 +111,6 @@ pub fn load(path: &Path) -> io::Result<Read> {
     }
 }
 
-/// What a new key file says: how it works, every line commented out.
-pub const TEMPLATE: &str = "\
-# Trailboard keys. One entry a line; lines starting with # are notes.
-# :reload-keys reads this file again; a wrong line is reported with its
-# number and the rest still load.
-#
-#   bind <modes> <keys> <command>   modes: board, page, insert, hints,
-#                                   command (several: board,page)
-#   unbind <modes> <keys>           unbinding a start (;) drops all under it
-#   alias <name> <command>          then :name runs it (words after go on)
-#
-# Keys: letters stand for themselves; <C-d> Ctrl+D, <A-x> Alt+X,
-# <S-Tab>, <Space>, <Enter>, <Esc>, <F5>, <lt> for <. In insert, hints
-# and command a binding is one key with Ctrl or Alt, or an F key.
-#
-# A command is a key's name (scroll-down, top, hints-here, next-card…;
-# the ? sheet lists what keys do) or a : command line. Chain several
-# with |. {url} and {title} are the current page's, {hint-url} the link
-# chosen by :hint. :run starts a program without a shell.
-#
-# bind page gs open https://web.archive.org/web/{url}
-# bind page ,v run mpv {url}
-# alias play run mpv {hint-url}
-# bind page ;v hint play
-# bind page ;V hint-many play
-# bind board,page <C-p> card-prev
-# bind insert <F9> run foot
-# unbind page d
-";
-
-/// Makes the file with [`TEMPLATE`] if there is none; true if it made it.
-pub fn ensure(path: &Path) -> io::Result<bool> {
-    if path.exists() {
-        return Ok(false);
-    }
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    crate::write_atomic(path, TEMPLATE.as_bytes())?;
-    Ok(true)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,29 +145,11 @@ mod tests {
     }
 
     #[test]
-    fn the_template_is_all_comments_and_its_examples_work() {
-        assert!(parse(TEMPLATE).entries.is_empty() && parse(TEMPLATE).errors.is_empty());
-        let examples: String = TEMPLATE
-            .lines()
-            .filter_map(|l| l.strip_prefix("# "))
-            .filter(|l| ["bind ", "unbind ", "alias "].iter().any(|w| l.starts_with(w)))
-            .map(|l| format!("{l}\n"))
-            .collect();
-        let r = parse(&examples);
-        assert_eq!(r.entries.len(), 8, "{examples}");
-        assert!(r.errors.is_empty(), "{:?}", r.errors);
-        let (_, errors) = scene::userkeys::Keys::build(&r.entries);
-        assert!(errors.is_empty(), "{errors:?}");
-    }
-
-    #[test]
-    fn ensure_writes_once_and_load_reads() {
+    fn a_missing_file_is_empty() {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path().join("trailboard").join(FILE);
-        assert_eq!(load(&p).unwrap(), Read::default(), "missing is empty");
-        assert!(ensure(&p).unwrap());
+        let p = dir.path().join(FILE);
+        assert_eq!(load(&p).unwrap(), Read::default());
         fs::write(&p, "bind page x close\n").unwrap();
-        assert!(!ensure(&p).unwrap(), "never overwrites");
         assert_eq!(load(&p).unwrap().entries.len(), 1);
     }
 }

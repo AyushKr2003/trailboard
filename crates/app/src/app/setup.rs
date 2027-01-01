@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
-use scene::settings::Settings;
+use storage::configwrite::Started;
 use scene::{Camera, dock, History, keys, motion, Scene, Selection, userkeys, Vec2};
 use storage::spaces::SpaceIndex;
 use web::SpawnBeside;
@@ -17,7 +17,8 @@ use crate::ui::theme::Theme;
 use super::{Anims, App, Drag, Hit, ICON_KEY, max_live_from_env, PageKeys, SiteIcon};
 
 impl App {
-    pub fn new(initial_urls: Vec<String>, data_dir: std::path::PathBuf, settings: Settings) -> Self {
+    pub fn new(initial_urls: Vec<String>, data_dir: std::path::PathBuf, started: Started) -> Self {
+        let settings = started.config.settings.clone();
         let live_env = max_live_from_env();
         log::info!("settings: {settings:?}");
         let mut zooms = storage::zoom::load_zooms(&data_dir);
@@ -58,6 +59,7 @@ impl App {
             dock_side: dock::Side::default(),
             max_live: live_env.unwrap_or(settings.live_pages),
             blocking: crate::system::blocking::Blocking::start(data_dir.clone(), settings.block_ads),
+            saved_settings: settings.clone(),
             settings,
             live_from_env: live_env.is_some(),
             used: HashMap::new(),
@@ -225,7 +227,11 @@ impl App {
         app.apply_browsing();
         app.apply_site_content();
         app.apply_permissions();
-        app.load_keys(false);
+        app.use_keys(&started.config);
+        if let Some(e) = started.error {
+            log::warn!("config: {e}");
+            app.toast_for(e, std::time::Duration::from_secs(10));
+        }
         app
     }
 

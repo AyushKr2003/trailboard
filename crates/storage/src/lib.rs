@@ -4,6 +4,7 @@
 
 pub mod commands;
 pub mod config;
+pub mod configwrite;
 pub mod crash;
 pub mod downloads;
 pub mod export;

@@ -1,4 +1,5 @@
-//! The user's settings (`scene::settings`), shared by every space:
+//! The settings file up to 0.3.0, read once to make `config.toml` from it
+//! (`configwrite`) and by nothing else. It was shared by every space:
 //! `$DATA/settings.json` =
 //! `{ "version": 1, "search": "duckduckgo", "live_pages": 6, "history": true, "page_colours": "theme",
 //! "scroll_speed": "normal", "block_ads": true, "new_card": "address_bar", "default_zoom": 100,
@@ -25,51 +26,10 @@ use std::path::{Path, PathBuf};
 
 use scene::search::{self, Keyword};
 use scene::settings::{self, Backdrop, Corners, DownloadTo, ModeLabel, NewCard, PageColours, Permission, Proxy, ScrollSpeed, SearchEngine, Settings};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 
-use crate::write_atomic;
-
 pub const SETTINGS_VERSION: u32 = 2;
-
-#[derive(Serialize)]
-struct SettingsFile<'a> {
-    version: u32,
-    search: &'a str,
-    live_pages: usize,
-    history: bool,
-    page_colours: &'a str,
-    scroll_speed: &'a str,
-    block_ads: bool,
-    new_card: &'a str,
-    default_zoom: u16,
-    language: &'a str,
-    spellcheck: bool,
-    block_third_party_cookies: bool,
-    do_not_track: bool,
-    javascript: bool,
-    images: bool,
-    camera: &'a str,
-    microphone: &'a str,
-    location: &'a str,
-    notifications: &'a str,
-    download_to: &'a str,
-    proxy: &'a str,
-    proxy_server: &'a str,
-    space_panel: bool,
-    mode_label: &'a str,
-    corners: &'a str,
-    corner_radius: u8,
-    board_background: &'a str,
-    keywords: Vec<KeywordRow<'a>>,
-}
-
-#[derive(Serialize)]
-struct KeywordRow<'a> {
-    keyword: &'a str,
-    name: &'a str,
-    url: &'a str,
-}
 
 #[derive(Deserialize)]
 struct Head {
@@ -186,47 +146,12 @@ fn keywords(rows: &[Value]) -> Vec<Keyword> {
     out
 }
 
-pub fn save_settings(data_dir: &Path, s: &Settings) -> std::io::Result<()> {
-    let file = SettingsFile {
-        version: SETTINGS_VERSION,
-        search: s.search.id(),
-        live_pages: s.live_pages,
-        history: s.history,
-        page_colours: s.page_colours.id(),
-        scroll_speed: s.scroll_speed.id(),
-        block_ads: s.block_ads,
-        new_card: s.new_card.id(),
-        default_zoom: s.default_zoom,
-        language: s.language,
-        spellcheck: s.spellcheck,
-        block_third_party_cookies: s.block_third_party_cookies,
-        do_not_track: s.do_not_track,
-        javascript: s.javascript,
-        images: s.images,
-        camera: s.camera.id(),
-        microphone: s.microphone.id(),
-        location: s.location.id(),
-        notifications: s.notifications.id(),
-        download_to: s.download_to.id(),
-        proxy: s.proxy.id(),
-        proxy_server: &s.proxy_server,
-        space_panel: s.space_panel,
-        mode_label: s.mode_label.id(),
-        corners: s.corners.id(),
-        corner_radius: s.corner_radius,
-        board_background: s.backdrop.id(),
-        keywords: s.keywords.iter().map(|k| KeywordRow { keyword: &k.key, name: &k.name, url: &k.url }).collect(),
-    };
-    let json = serde_json::to_vec_pretty(&file).map_err(std::io::Error::other)?;
-    write_atomic(&settings_path(data_dir), &json)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn round_trip_and_bad_files() {
+    fn every_field_and_bad_files() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load_settings(dir.path()), Settings::default());
         let s = Settings {
@@ -258,10 +183,18 @@ mod tests {
             backdrop: Backdrop::Photo,
             keywords: vec![Keyword::new("x", "X", "https://x.example/?q={}")],
         };
-        save_settings(dir.path(), &s).unwrap();
-        assert_eq!(load_settings(dir.path()), s);
-
         let path = settings_path(dir.path());
+        fs::write(
+            &path,
+            br#"{"version":2,"search":"kagi","live_pages":3,"history":false,"page_colours":"dark","scroll_speed":"faster",
+            "block_ads":false,"new_card":"start_page","default_zoom":125,"language":"hi-IN","spellcheck":false,
+            "block_third_party_cookies":true,"do_not_track":true,"javascript":false,"images":false,"camera":"allow",
+            "microphone":"block","location":"block","notifications":"allow","download_to":"ask","proxy":"custom",
+            "proxy_server":"socks5://127.0.0.1:9050","space_panel":false,"mode_label":"chip","corners":"custom",
+            "corner_radius":6,"board_background":"photo","keywords":[{"keyword":"x","name":"X","url":"https://x.example/?q={}"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(load_settings(dir.path()), s);
         fs::write(&path, b"{ nope").unwrap();
         assert_eq!(load_settings(dir.path()), Settings::default());
         fs::write(&path, br#"{"version":3,"search":"google"}"#).unwrap();
@@ -284,12 +217,6 @@ mod tests {
         fs::write(&path, br#"{"version":1,"search":"bing","keywords":[]}"#).unwrap();
         let s = load_settings(dir.path());
         assert_eq!((s.search, &s.keywords), (SearchEngine::Bing, &search::defaults()));
-        // Saving writes version 2 with the table; it reads back the same.
-        save_settings(dir.path(), &s).unwrap();
-        let v: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        assert_eq!(v["version"], 2);
-        assert_eq!(v["keywords"][0]["keyword"], "d");
-        assert_eq!(load_settings(dir.path()), s);
         // Version 2: an empty list is no keywords; bad and repeated rows are skipped.
         fs::write(&path, br#"{"version":2,"keywords":[]}"#).unwrap();
         assert!(load_settings(dir.path()).keywords.is_empty());

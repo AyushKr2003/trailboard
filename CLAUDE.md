@@ -69,9 +69,10 @@ cargo test                      # unit tests
 cargo clippy                    # must be warning-free
 ```
 
-End-to-end: `TRAILBOARD_SCRIPT=file XDG_DATA_HOME=/tmp/x cargo run -p trailboard -- URL`.
-The script commands live in `crates/app/src/dev/script.rs`. Use an isolated `XDG_DATA_HOME`
-so tests never touch the user's real board.
+End-to-end: `TRAILBOARD_SCRIPT=file XDG_DATA_HOME=/tmp/x/data XDG_CONFIG_HOME=/tmp/x/config cargo run -p trailboard -- URL`.
+The script commands live in `crates/app/src/dev/script.rs`. Isolate both `XDG_DATA_HOME` and
+`XDG_CONFIG_HOME` (`config.toml`, which the app writes)
+so tests never touch the user's real board or settings.
 
 On this Hyprland 0.57 machine, `ydotool` doesn't reach windows and `wtype` remaps
 keycodes. Prefer the script runner. Move the pointer with

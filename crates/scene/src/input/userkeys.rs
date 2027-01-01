@@ -1,7 +1,7 @@
-//! The user's own keys (M12 step 10): bindings from the key file and
+//! The user's own keys (M12 step 10): bindings from `config.toml` and
 //! `:bind`, aliases, chains of commands, the words `:run` starts a program
 //! with, and the rows the `?` sheet and the prefix panel show. Our own
-//! design; `storage::keyfile` reads the file into [`Entry`]s.
+//! design; `storage::config` reads the file into [`Entry`]s.
 //!
 //! A binding's target is a *chain*: commands separated by `|` (`\|` is a
 //! bar itself). Each is an action's name ([`keys::NAMED`], `scroll-down`),

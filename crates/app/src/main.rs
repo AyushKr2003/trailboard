@@ -60,7 +60,7 @@ fn main() -> ExitCode {
     // CEF helper subprocesses re-run this binary; handle them before anything else.
     // The languages pages ask for: Chromium's network stack reads them only at start.
     let languages = || {
-        let s = storage::settings::load_settings(&data_dir());
+        let s = storage::configwrite::peek(&data_dir());
         scene::settings::accept_languages(&scene::settings::language_tag(s.language, &app::system_locale()))
     };
     let engine = match web::start(&cef_dir(), &data_dir().join("browser"), languages) {
@@ -96,8 +96,8 @@ fn main() -> ExitCode {
     }
 
     let cwd = std::env::current_dir().unwrap_or_default();
-    let settings = storage::settings::load_settings(&data_dir());
-    let urls = args.iter().filter_map(|a| launch::target(a, &cwd, &settings)).collect();
+    let started = storage::configwrite::start(&data_dir());
+    let urls = args.iter().filter_map(|a| launch::target(a, &cwd, &started.config.settings)).collect();
     let mut event_loop = EventLoop::new().expect("event loop");
     event_loop.set_control_flow(ControlFlow::Wait);
     // CEF asks for pump work from its own threads: wake the loop for it.
@@ -105,7 +105,7 @@ fn main() -> ExitCode {
     web::set_waker(Box::new(move || {
         let _ = proxy.send_event(());
     }));
-    let mut app = app::App::new(urls, data_dir(), settings);
+    let mut app = app::App::new(urls, data_dir(), started);
     // Draw every frame, as before frames were compared (to bisect a missed redraw).
     app.always_redraw = std::env::var("TRAILBOARD_REDRAW").is_ok_and(|v| v == "always");
     if app.always_redraw {

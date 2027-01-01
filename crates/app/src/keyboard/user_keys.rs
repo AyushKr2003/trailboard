@@ -3,7 +3,7 @@
 use scene::keys::{self, Action as KeyAction};
 use scene::userkeys::{self, Mode as KeyMode};
 
-use crate::app::{App, PageKeys};
+use crate::app::{App, now_ms, open_externally};
 use crate::keyboard::keymap::KeyIn;
 
 impl App {
@@ -50,61 +50,52 @@ impl App {
         }
     }
 
-    /// Reads the key file (`storage::keyfile`) over the default keys;
-    /// `:bind`s of this run go. Wrong lines are logged, and said when
-    /// `announce` (`:reload-keys`) or when there are any.
-    pub(crate) fn load_keys(&mut self, announce: bool) {
-        let path = storage::keyfile::path();
-        let read = match storage::keyfile::load(&path) {
-            Ok(r) => r,
-            Err(e) => {
-                log::warn!("keys: reading {}: {e}", path.display());
-                self.toast(format!("Can't read the keys file: {e}"));
-                return;
-            }
-        };
-        let (keys, mut errors) = userkeys::Keys::build(&read.entries);
-        errors.extend(read.errors);
-        errors.sort_by_key(|(n, _)| *n);
+    /// Puts the config's keys over the default ones; `:bind`s of this run
+    /// go. Whatever is wrong in the config goes to the log and `:messages`,
+    /// the first also in a toast. Returns how many things were wrong.
+    pub(crate) fn use_keys(&mut self, config: &storage::config::Config) -> usize {
+        let (keys, wrong) = config.keys();
         self.keys = keys;
         self.pending.clear();
-        for (n, e) in &errors {
-            log::warn!("keys: {}:{n}: {e}", path.display());
+        log::info!("keys: {} entries from the config", config.entries.len());
+        let problems: Vec<String> = config.problems.iter().chain(&wrong).map(ToString::to_string).collect();
+        for p in &problems {
+            log::warn!("config: {p}");
         }
-        let entries = read.entries.len();
-        log::info!("keys: {} entries from {}, {} wrong", entries, path.display(), errors.len());
-        match errors.as_slice() {
-            [] if announce => self.toast(format!("Keys file read · {entries} {}", if entries == 1 { "entry" } else { "entries" })),
+        for p in problems.iter().skip(1) {
+            self.messages.push(p, now_ms());
+        }
+        match problems.as_slice() {
             [] => {}
-            [(n, e)] => self.toast(format!("Keys file, line {n}: {e}")),
-            [(n, e), rest @ ..] => self.toast(format!(
-                "Keys file, line {n}: {e} · {} more wrong {} in the log",
-                rest.len(),
-                if rest.len() == 1 { "line" } else { "lines" }
-            )),
+            [p] => self.toast(p.clone()),
+            [p, rest @ ..] => self.toast(format!("{p} · {} more in :messages", rest.len())),
+        }
+        problems.len()
+    }
+
+    /// `:reload-keys`: the keys and aliases in the config, read again.
+    pub(crate) fn reload_keys(&mut self) {
+        match storage::config::load(&storage::config::path()) {
+            Ok(config) => {
+                let config = config.unwrap_or_default();
+                if self.use_keys(&config) == 0 {
+                    let n = config.entries.len();
+                    self.toast(format!("Keys read · {n} {}", if n == 1 { "entry" } else { "entries" }));
+                }
+            }
+            Err(e) => {
+                log::warn!("config: {e}");
+                self.toast(format!("Keys unchanged: {e}"));
+            }
         }
     }
 
-    /// `:keys-file`: the key file in a card (made with an example first if
-    /// there is none).
+    /// `:keys-file`: the config, which has the keys, in the desktop's text
+    /// editor (Chromium would download a `.toml`, not show it).
     pub(crate) fn open_keys_file(&mut self) {
-        let path = storage::keyfile::path();
-        match storage::keyfile::ensure(&path) {
-            Ok(made) => {
-                if made {
-                    log::info!("keys: made {}", path.display());
-                }
-                let url = format!("file://{}", path.display());
-                if self.new_card_at_center(&url).is_some() {
-                    self.give_keys(PageKeys::Page);
-                }
-                self.toast(format!("{} · edit it, then :reload-keys", path.display()));
-            }
-            Err(e) => {
-                log::warn!("keys: making {}: {e}", path.display());
-                self.toast(format!("Can't make the keys file: {e}"));
-            }
-        }
+        let path = storage::config::path();
+        open_externally(&path.to_string_lossy());
+        self.toast(format!("{} · edit its [keys], then :reload-keys", path.display()));
     }
 
     /// `:run`: starts `words[0]` with the rest as its arguments, never

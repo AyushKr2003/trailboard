@@ -29,7 +29,7 @@ You need Linux on x86_64, Rust, CMake, Ninja, curl and a Vulkan driver.
 cargo run -p trailboard -- https://en.wikipedia.org/wiki/Turbofan
 ```
 
-Set `XDG_DATA_HOME` to an empty folder while testing, so your own board
+Set `XDG_DATA_HOME` and `XDG_CONFIG_HOME` to empty folders while testing, so your own board
 stays untouched. `TRAILBOARD_SCRIPT=file` replays clicks and keys through
 the real input handlers; the commands are listed at the top of
 [`crates/app/src/dev/script.rs`](crates/app/src/dev/script.rs).

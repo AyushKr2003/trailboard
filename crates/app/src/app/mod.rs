@@ -405,8 +405,10 @@ pub(crate) struct App {
     /// Where the next docked inspector opens (the side used last).
     pub(crate) dock_side: dock::Side,
     pub(crate) max_live: usize,
-    /// The user's settings (Ctrl+,), saved in `settings.json`.
+    /// The user's settings (Ctrl+,), saved in `config.toml`.
     pub(crate) settings: Settings,
+    /// The settings as last read or saved: what differs is written.
+    pub(crate) saved_settings: Settings,
     /// Ad and tracker blocking: filter lists and the sites allowed.
     pub(crate) blocking: crate::system::blocking::Blocking,
     /// `TRAILBOARD_MAX_LIVE` set the live-page cap for this run (until the setting changes).

@@ -115,8 +115,8 @@ compare Trailboard with Chrome in the same job, never across jobs.
 ### M14: Config file 🟡
 
 One file a user can edit by hand for everything they can change. Today:
-`$DATA/settings.json`, `$XDG_CONFIG_HOME/trailboard/keys` and the
-Omarchy palette.
+`config.toml` for settings and keys (to 0.3.0: `$DATA/settings.json` and
+`$XDG_CONFIG_HOME/trailboard/keys`) and the Omarchy palette.
 
 **Decisions** (2026-11-21):
 - **TOML** at `$XDG_CONFIG_HOME/trailboard/config.toml`; board and other
@@ -162,11 +162,16 @@ import = ["keys.toml", "theme.toml"]   # optional
   follows imports, and keeps each value's file and line; unit tests for
   every section, bad values, unknown keys, a newer `version`, merging,
   broken imports and loops. The app doesn't use it until step 2.
-- ⬜ 2. **Migration:** with no `config.toml`, write one from
-  `settings.json` and `keys` (commented, defaults shown); old files kept
-  as a backup, no longer read.
-- ⬜ 3. **Writing back** through `toml_edit`, atomically; a commented
-  file round-trips a `:set` unchanged but for one value.
+- ✅ 2. **Migration** (2027-01-01): `storage::configwrite::start` makes
+  `config.toml` from `settings.json` and `keys`, which become `*.bak`;
+  settings at their default are commented out, so imports and later
+  defaults count. The app reads only `config.toml`. The last config that
+  worked is kept in `$DATA/config.good.toml`, for a start with a broken one
+  (a typo must not turn a proxy off or history on).
+- 🟡 3. **Writing back** (done with 2, or the settings page would have
+  lost changes): `configwrite::save` edits only what changed, in the file
+  that sets it, and reads the result back before writing. Left: writing
+  `[theme]` and keys from the app, if anything there ever changes them.
 - ⬜ 4. **Live reload:** watch `Config::files`, apply on save; `:config`
   (`$EDITOR`), `:config-reload`; the `?` sheet follows.
 - ⬜ 5. **Theme** overrides and forced mode, with screenshot checks.
@@ -213,7 +218,7 @@ installer or the zip only.
 | Layer | How |
 |---|---|
 | `scene`, `storage`, omnibox | `cargo test` |
-| End-to-end | `TRAILBOARD_SCRIPT=file` with an isolated `XDG_DATA_HOME` under `~/.cache` |
+| End-to-end | `TRAILBOARD_SCRIPT=file` with an isolated `XDG_DATA_HOME` and `XDG_CONFIG_HOME` under `~/.cache` |
 | Visual | `grim -g` with geometry from `hyprctl clients -j`, or a headless sway |
 | Performance | CI bench (§3, "How to bench") |
 
@@ -234,20 +239,20 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2027-01-01. M14 step 1: `storage::config` reads
-`config.toml` and its imports (rules in M14). Nothing calls it yet, so the
-app behaves as before; checked by unit tests and clippy, no e2e run.
-Earlier that day: the crash on a "suboptimal" frame (`1d1290e`).
+**Last session:** 2027-01-01. M14 steps 1–3: the app reads
+`config.toml` (imports too), makes it from the old files, and saves
+settings into it. Unit tests, clippy, and a scripted run on a headless
+sway: migration, `:set`, an alias and a binding, restart, a broken file.
+`:keys-file` now opens the text editor. Earlier that day: the crash on a
+"suboptimal" frame (`1d1290e`). Not pushed (the owner says when).
 
 **Release:** v0.3.0 is out (run 46285383702; the Debian and Ubuntu checks
 needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** M14 step 2 (migration from `settings.json` and `keys`, and
-the app reading `config.toml`). Steps 2 and 3 should reach users together:
-once `config.toml` is the source of truth, the settings page must write it.
-M17 (Windows) after that.
+**Next up:** M14 step 4 (live reload, `:config`), then 5 (theme: read but
+not applied yet). M17 (Windows) after that.
 
 **Backlog:** `:later` lines aren't saved across quits; the messages log
 is this session's only; after Esc clears a find, n starts again from the

@@ -507,6 +507,7 @@ def main():
                         with open(os.path.join(data, "trailboard", "settings.json"), "w") as f:
                             json.dump({"version": 2, "live_pages": a.live_pages}, f)
                     env["XDG_DATA_HOME"] = data
+                    env["XDG_CONFIG_HOME"] = os.path.join(scratch, "config")
                     env.setdefault("RUST_LOG", "info")
                     if case == "pan":
                         pan_script(os.path.join(scratch, "script"), a.settle, a.sample)

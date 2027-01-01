@@ -332,13 +332,19 @@ impl App {
                 self.save_settings();
             }
         }
-        self.toast(setting.shown(&self.settings_in_force()));
+        // If it couldn't be saved, that is what the toast says.
+        if self.saved_settings == self.settings {
+            self.toast(setting.shown(&self.settings_in_force()));
+        }
     }
 
     pub(crate) fn save_settings(&mut self) {
-        if let Err(e) = storage::settings::save_settings(&self.data_dir, &self.settings) {
-            log::warn!("settings: saving: {e}");
-            self.toast("Couldn't save settings");
+        match storage::configwrite::save(&storage::config::path(), &self.data_dir, &self.saved_settings, &self.settings) {
+            Ok(()) => self.saved_settings = self.settings.clone(),
+            Err(e) => {
+                log::warn!("settings: saving: {e}");
+                self.toast(format!("Setting not saved: {e}"));
+            }
         }
         self.settings_changed();
     }

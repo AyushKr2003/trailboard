@@ -395,12 +395,12 @@ impl App {
                 match entry.and_then(|e| e.ok_or_else(|| "nothing to do".to_string())).and_then(|e| self.keys.apply(&e)) {
                     Ok(done) => {
                         log::info!("keys: {done} (this run)");
-                        self.toast(format!("{done} · until restart (the keys file keeps it)"));
+                        self.toast(format!("{done} · until restart (config.toml keeps it)"));
                     }
                     Err(e) => self.toast(format!("{}: {e}", parsed.spec.name)),
                 }
             }
-            Cmd::ReloadKeys => self.load_keys(true),
+            Cmd::ReloadKeys => self.reload_keys(),
             Cmd::KeysFile => self.open_keys_file(),
             Cmd::Run => {
                 let words = userkeys::words(&arg).and_then(|ws| {

@@ -63,14 +63,14 @@ pub const THEME_COLOURS: [&str; 12] =
 
 /// A setting with one value. Its name is the one `settings.json` had.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Field {
+pub(crate) enum Field {
     Key(Key),
     ProxyServer,
     CornerRadius,
 }
 
 /// Where each setting goes: table, name, setting.
-const FIELDS: [(&str, &str, Field); 26] = [
+pub(crate) const FIELDS: [(&str, &str, Field); 26] = [
     ("search", "engine", Field::Key(Key::Search)),
     ("general", "new_card", Field::Key(Key::NewCard)),
     ("general", "default_zoom", Field::Key(Key::DefaultZoom)),
@@ -149,7 +149,7 @@ pub struct Config {
     pub problems: Vec<Problem>,
     /// Every file named, missing ones too: what to watch for changes.
     pub files: Vec<PathBuf>,
-    sources: BTreeMap<String, Source>,
+    pub(crate) sources: BTreeMap<String, Source>,
 }
 
 impl Config {
@@ -177,23 +177,37 @@ pub fn path() -> PathBuf {
 /// Reads the config at `path` and its imports. `None` if there is no such
 /// file; an error if it can't be read, isn't TOML or is from a newer build.
 pub fn load(path: &Path) -> Result<Option<Config>, Problem> {
-    let text = match read(path) {
+    load_with(path, BTreeMap::new())
+}
+
+/// [`load`] with some files' text given (by canonical path, or the path as
+/// it is for a file not there yet): how a change would read once written.
+pub(crate) fn load_with(path: &Path, given: BTreeMap<PathBuf, String>) -> Result<Option<Config>, Problem> {
+    let text = match read(path, &given) {
         Ok(t) => t,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Problem { at: Source { file: path.into(), line: 1 }, message: format!("can't be read: {e}") }),
     };
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    let mut loader = Loader { out: Config { files: vec![path.into()], ..Config::default() }, open: Vec::new(), read: 1, home };
+    let mut loader = Loader { out: Config { files: vec![path.into()], ..Config::default() }, open: Vec::new(), read: 1, home, given };
     loader.file(path, &text)?;
     Ok(Some(loader.out))
 }
 
 /// A regular file's text (reading a pipe or a device could never end).
-fn read(path: &Path) -> io::Result<String> {
+fn read(path: &Path, given: &BTreeMap<PathBuf, String>) -> io::Result<String> {
+    if let Some(text) = given.get(&real(path)) {
+        return Ok(text.clone());
+    }
     if !fs::metadata(path)?.is_file() {
         return Err(io::Error::other("not a file"));
     }
     fs::read_to_string(path)
+}
+
+/// `path` with links followed, or as it is if it isn't there.
+pub(crate) fn real(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.into())
 }
 
 /// The file an import names.
@@ -230,6 +244,7 @@ struct Loader {
     open: Vec<PathBuf>,
     read: usize,
     home: Option<PathBuf>,
+    given: BTreeMap<PathBuf, String>,
 }
 
 impl Loader {
@@ -259,7 +274,7 @@ impl Loader {
                 _ => self.problem(at, format!("version is a number, {CONFIG_VERSION} now")),
             }
         }
-        self.open.push(fs::canonicalize(path).unwrap_or_else(|_| path.into()));
+        self.open.push(real(path));
         if let Some(item) = root.get("import") {
             self.imports(doc, doc.key(root, "import"), item);
         }
@@ -310,7 +325,7 @@ impl Loader {
             if !self.out.files.contains(&path) {
                 self.out.files.push(path.clone());
             }
-            match read(&path) {
+            match read(&path, &self.given) {
                 Ok(text) => {
                     if let Err(p) = self.file(&path, &text) {
                         self.problem(p.at, p.message);

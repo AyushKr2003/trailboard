@@ -136,8 +136,9 @@ Options:
   -h, --help     Show this help and exit
   -V, --version  Show the version and exit
 
-Data (board, history, settings, crash.log) is kept in
-$XDG_DATA_HOME/trailboard (default ~/.local/share/trailboard).
+Settings and keys are in $XDG_CONFIG_HOME/trailboard/config.toml (default
+~/.config/trailboard/config.toml). Data (board, history, crash.log) is kept
+in $XDG_DATA_HOME/trailboard (default ~/.local/share/trailboard).
 ";
 
 /// `file://` URL of an absolute path, with the bytes a URL path can't hold

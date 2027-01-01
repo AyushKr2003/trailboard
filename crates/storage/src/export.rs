@@ -112,6 +112,7 @@ mod tests {
     use super::*;
     use std::fs;
 
+    #[cfg(not(windows))]
     #[test]
     fn documents_folder_comes_from_env_file_or_home() {
         let home = Path::new("/home/u");

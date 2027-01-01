@@ -208,18 +208,20 @@ mod tests {
 
     #[test]
     fn round_trip_and_bad_files() {
+        // An absolute path on either system.
+        let p = |s: &str| if cfg!(windows) { format!("C:{s}") } else { s.to_string() };
         let dir = tempfile::tempdir().unwrap();
         assert!(load_downloads(dir.path()).is_empty());
         let mut l = Downloads::default();
-        let a = l.start("https://x.org/a.pdf", "/d/a.pdf", false, 5);
+        let a = l.start("https://x.org/a.pdf", &p("/d/a.pdf"), false, 5);
         l.update(a, 10, 10, State::Done);
-        l.start("https://x.org/b", "/d/b", false, 6); // running at quit
-        l.start("https://x.org/p", "/d/p", true, 7); // private: not saved
+        l.start("https://x.org/b", &p("/d/b"), false, 6); // running at quit
+        l.start("https://x.org/p", &p("/d/p"), true, 7); // private: not saved
         save_downloads(dir.path(), &l).unwrap();
         let back: Vec<Download> = load_downloads(dir.path()).iter().cloned().collect();
         assert_eq!(back.len(), 2);
-        assert_eq!((back[0].path.as_str(), back[0].state), ("/d/b", State::Stopped));
-        assert_eq!((back[1].path.as_str(), back[1].state, back[1].total), ("/d/a.pdf", State::Done, 10));
+        assert_eq!((back[0].path.as_str(), back[0].state), (p("/d/b").as_str(), State::Stopped));
+        assert_eq!((back[1].path.as_str(), back[1].state, back[1].total), (p("/d/a.pdf").as_str(), State::Done, 10));
 
         let path = downloads_path(dir.path());
         fs::write(&path, b"{ nope").unwrap();
@@ -229,10 +231,11 @@ mod tests {
         // Bad entries are skipped, good ones load.
         fs::write(
             &path,
-            br#"{"version":1,"downloads":[{"url":"u","path":"rel","state":"done"},{"url":"u","path":"/ok","state":"weird"},{"url":"u","path":"/ok","state":"failed"}]}"#,
+            r#"{"version":1,"downloads":[{"url":"u","path":"rel","state":"done"},{"url":"u","path":"/ok","state":"weird"},{"url":"u","path":"/ok","state":"failed"}]}"#
+                .replace("/ok", &p("/ok")),
         )
         .unwrap();
         let l = load_downloads(dir.path());
-        assert_eq!(l.iter().map(|d| (d.path.as_str(), d.state)).collect::<Vec<_>>(), [("/ok", State::Failed)]);
+        assert_eq!(l.iter().map(|d| (d.path.as_str(), d.state)).collect::<Vec<_>>(), [(p("/ok").as_str(), State::Failed)]);
     }
 }

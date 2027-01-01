@@ -76,7 +76,7 @@ jobs:
           $v = Start-Process out\trailboard.exe -ArgumentList '--version' -PassThru -Wait -RedirectStandardOutput run\version.txt -RedirectStandardError run\version-err.txt
           Get-Content run\version.txt, run\version-err.txt
           "--version exit code: $($v.ExitCode)"
-          $p = Start-Process out\trailboard.exe -ArgumentList 'https://example.com' -PassThru -RedirectStandardOutput run\out.txt -RedirectStandardError run\log.txt
+          $p = Start-Process out\trailboard.exe -ArgumentList 'packaging\windows\keys.html' -PassThru -RedirectStandardOutput run\out.txt -RedirectStandardError run\log.txt
           $null = $p.Handle
           $shot = $false; $end = (Get-Date).AddSeconds(75)
           while (-not $p.HasExited -and (Get-Date) -lt $end) {
@@ -98,6 +98,7 @@ jobs:
           $p.WaitForExit()
           if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
           if (-not $shot) { throw "never got to the screenshot" }
+          if (-not (Select-String -Quiet -SimpleMatch 'keys: KeyA Enter' run\log.txt)) { throw "the page didn't get the keys" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

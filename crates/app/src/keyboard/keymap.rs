@@ -63,7 +63,7 @@ fn is_keypad(physical: PhysicalKey) -> bool {
     )
 }
 
-/// The X11/XKB keycode Chromium gets. A keypad key that Num Lock off makes a
+/// The system's code for the key, as Chromium gets it. A keypad key that Num Lock off makes a
 /// moving key (Page Up, Home, an arrow…) is sent as that key's own, so pages
 /// treat it exactly like the dedicated key on keyboards that have one.
 fn native_code(physical: PhysicalKey, named: Option<NamedKey>) -> i32 {
@@ -76,8 +76,29 @@ fn native_code(physical: PhysicalKey, named: Option<NamedKey>) -> i32 {
         }
         _ => physical,
     };
-    // X11/XKB keycode = evdev scancode + 8.
-    key.to_scancode().map_or(0, |s| s as i32 + 8)
+    key.to_scancode().map_or(0, system_code)
+}
+
+/// What Chromium takes for `scancode`: the X11/XKB keycode, which is the
+/// evdev scancode + 8.
+#[cfg(not(windows))]
+fn system_code(scancode: u32) -> i32 {
+    scancode as i32 + 8
+}
+
+/// What Chromium takes for `scancode`: a key message's `lParam`.
+#[cfg(windows)]
+fn system_code(scancode: u32) -> i32 {
+    key_message(scancode)
+}
+
+/// The `lParam` of a Windows key message for a press of `scancode`: one
+/// repeat, the scancode in bits 16–23, and bit 24 for the extended keys
+/// (`0xE0..`: the arrows, Page Up, the keypad's Enter…).
+#[cfg(any(windows, test))]
+fn key_message(scancode: u32) -> i32 {
+    let extended = scancode & 0xFF00 == 0xE000;
+    (1 | (scancode & 0xFF) << 16 | u32::from(extended) << 24) as i32
 }
 
 fn letter_code(c: char) -> KeyCode {
@@ -209,7 +230,7 @@ impl KeyIn {
             code: Some(code),
             named,
             text: if pressed { text } else { None },
-            native: PhysicalKey::Code(code).to_scancode().map_or(0, |s| s as i32 + 8),
+            native: PhysicalKey::Code(code).to_scancode().map_or(0, system_code),
         })
     }
 
@@ -454,6 +475,23 @@ fn vk_code(c: KeyCode) -> i32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn windows_key_messages() {
+        assert_eq!(key_message(0x1E), 0x001E_0001, "A");
+        assert_eq!(key_message(0x49), 0x0049_0001, "the keypad's 9");
+        assert_eq!(key_message(0xE049), 0x0149_0001, "Page Up");
+        assert_eq!(key_message(0xE01C), 0x011C_0001, "the keypad's Enter");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn keypad_without_num_lock_is_the_extended_key() {
+        let nine = PhysicalKey::Code(KeyCode::Numpad9);
+        assert_eq!(native_code(nine, Some(NamedKey::PageUp)), key_message(0xE049));
+        assert_eq!(native_code(nine, None), key_message(0x49));
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn keypad_follows_num_lock() {
         use winit::keyboard::Key as L;

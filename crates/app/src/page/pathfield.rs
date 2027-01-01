@@ -7,6 +7,11 @@ use std::path::{Path, PathBuf};
 /// A folder's entries: (name, is a folder).
 pub type Listing = Vec<(String, bool)>;
 
+/// Whether `c` parts folders: `/`, and on Windows `\` too.
+fn is_separator(c: char) -> bool {
+    std::path::is_separator(c)
+}
+
 /// The path `text` names: `~` and `~/…` start at `home`; anything else
 /// must be absolute (`None` otherwise).
 pub fn expand(text: &str, home: &Path) -> Option<PathBuf> {
@@ -14,7 +19,7 @@ pub fn expand(text: &str, home: &Path) -> Option<PathBuf> {
     if text == "~" {
         return Some(home.to_path_buf());
     }
-    if let Some(rest) = text.strip_prefix("~/") {
+    if let Some(rest) = text.strip_prefix('~').and_then(|r| r.strip_prefix(is_separator)) {
         return Some(home.join(rest));
     }
     let p = PathBuf::from(text);
@@ -33,7 +38,7 @@ pub fn shorten(path: &Path, home: &Path) -> String {
 /// names agree (a lone folder gets its `/`). Names starting with a dot
 /// only when the part does. `None`: nothing matches, or nothing to add.
 pub fn complete(text: &str, home: &Path, list: impl Fn(&Path) -> Listing) -> Option<String> {
-    let (head, part) = match text.rfind('/') {
+    let (head, part) = match text.rfind(is_separator) {
         Some(i) => text.split_at(i + 1),
         None if text == "~" => return Some("~/".to_string()),
         None => return None,
@@ -107,7 +112,7 @@ mod tests {
     use super::*;
 
     fn disk(dir: &Path) -> Listing {
-        let names: &[(&str, bool)] = match dir.to_str().unwrap().trim_end_matches('/') {
+        let names: &[(&str, bool)] = match dir.to_str().unwrap().replace('\\', "/").trim_end_matches('/') {
             "/home/u" => &[("Documents", true), ("Downloads", true), ("Desktop", true), (".config", true), ("notes.txt", false)],
             "/home/u/Documents" => &[("cv.pdf", false), ("cv-old.pdf", false), ("photo.png", false), (".hidden.pdf", false)],
             _ => &[],
@@ -120,7 +125,8 @@ mod tests {
         let home = Path::new("/home/u");
         assert_eq!(expand("~", home), Some(PathBuf::from("/home/u")));
         assert_eq!(expand(" ~/a/b ", home), Some(PathBuf::from("/home/u/a/b")));
-        assert_eq!(expand("/etc/x", home), Some(PathBuf::from("/etc/x")));
+        let abs = if cfg!(windows) { r"C:\etc\x" } else { "/etc/x" };
+        assert_eq!(expand(abs, home), Some(PathBuf::from(abs)));
         assert_eq!(expand("a/b", home), None);
         assert_eq!(shorten(Path::new("/home/u/Documents"), home), "~/Documents");
         assert_eq!(shorten(Path::new("/etc"), home), "/etc");
@@ -139,6 +145,14 @@ mod tests {
         assert_eq!(complete("~", home, disk).as_deref(), Some("~/"));
         assert_eq!(complete("~/zz", home, disk), None);
         assert_eq!(complete("rel/x", home, disk), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn backslashes_part_folders_too() {
+        let home = Path::new("/home/u");
+        assert_eq!(expand(r"~\a", home), Some(home.join("a")));
+        assert_eq!(complete(r"~\n", home, disk).as_deref(), Some(r"~\notes.txt"));
     }
 
     #[test]

@@ -1,0 +1,11 @@
+<!doctype html>
+<title>keys:</title>
+<!-- What a page sees of each key, in the title (smoke.txt reads it there). -->
+<textarea autofocus style="width: 90vw; height: 80vh; font-size: 40px"></textarea>
+<script>
+  const field = document.querySelector("textarea");
+  const seen = [];
+  const show = () => (document.title = `keys: ${seen.join(" ")} text: ${field.value.replaceAll("\n", "|")}`);
+  addEventListener("keydown", (e) => { seen.push(e.code || "?"); show(); });
+  addEventListener("input", show);
+</script>

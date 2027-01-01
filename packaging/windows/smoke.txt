@@ -1,6 +1,19 @@
-# What the Windows build runs in CI: open a page, type on the board, quit.
-wait 12000
+# What the Windows build runs in CI, started on keys.html: keys into a page,
+# the palette, quit.
+wait 9000
+pclick 1 300 300
+wait 800
+key a
+key enter
+type Hi
+key home
+key pageup
+wait 1000
 cards
+key escape
+wait 300
+key escape
+wait 300
 key ctrl+k
 wait 800
 type hello
@@ -8,6 +21,5 @@ wait 1500
 log shot
 wait 4000
 key escape
-mem
 frames
 quit

@@ -68,7 +68,7 @@ impl App {
             && self.toast.is_none() // the crash notice goes first; this waits for the next start
             && storage::marks::first_time(&self.data_dir, storage::marks::SANDBOX_OFF_TOLD)
         {
-            self.toast_for("Pages run without Chromium's sandbox: this system doesn't support it · Ctrl+, for more", Duration::from_secs(10));
+            self.toast_for("Pages run without Chromium's sandbox: it doesn't work here · Ctrl+, for more", Duration::from_secs(10));
         }
         self.sandbox = Some(sandbox);
     }

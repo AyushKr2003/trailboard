@@ -208,16 +208,14 @@ installer or the zip only.
   `web::sandbox`, the profile lock, `system/desktop` (light/dark and accent
   from the registry, read at start), `system/process` (opening files),
   the editor (Notepad, or `$EDITOR` in a console), file URLs, file names
-  Windows refuses, locale, primary selection (none). Only type-checked
-  for `x86_64-pc-windows-msvc`, with the C parts stubbed: not linked, not run.
+  Windows refuses, locale, primary selection (none).
 - 🟡 2. **CEF on Windows:** fetch the pinned `windows64` build, DLLs
   beside the exe, same exe as sub-process; CEF's sandbox before release
   (off until then, and the app says so).
 - ⬜ 3. **Window, GPU, input:** D3D12 (Vulkan fallback), per-monitor
   DPI, IME; Ctrl+Alt is AltGr on many layouts, so linking needs
   another modifier there. Follow light/dark and accent live.
-- 🟡 4. **CI** (`.github/workflows/windows.yml`, on the `windows` branch): a `windows-latest` job: build, test, clippy, CEF cached.
-  Some unit tests use Unix paths (`/srv/d`) and will need a Windows case.
+- ✅ 4. **CI** (`.github/workflows/windows.yml`, on the `windows` branch): a `windows-latest` job: build, test, clippy, CEF cached.
 - ⬜ 5. **Run it for real** on Windows: the main flows, a board copied
   from Linux, the script runner.
 - ⬜ 6. **Media CEF for Windows** in `cef-build`; D3D11 decode.
@@ -252,24 +250,23 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2027-01-01. M17 step 1 (platform seams): every Linux-only
-part has a Windows side. Linux: unit tests, clippy, and a scripted run in a
-headless sway (a file with `#` in its name, the editor, `:run`, `:config`).
-Windows: clippy clean for `x86_64-pc-windows-msvc`, with SQLite's and CEF's C
-code stubbed; never linked or run. On the `windows`
-branch, with its build job.
-Earlier that day: M14 (config file) and the crash on a "suboptimal" frame
-(`1d1290e`), on `master`.
+**Last session:** 2027-01-01. M17 steps 1 and 4, most of 2, on the `windows`
+branch: every Linux-only part has a Windows side, and each push there builds
+a zip, types into a page and the palette on GitHub's Windows machine, and
+runs clippy and the tests (run 53166382262, all green). Not seen yet: a real
+GPU, high DPI, sound and video, IME and AltGr. Earlier that day: M14 (config
+file) and the crash on a "suboptimal" frame (`1d1290e`), on `master`.
 
 **Release:** v0.3.0 is out (run 46285383702; the Debian and Ubuntu checks
 needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** M17 steps 2 and 4 together (CEF for Windows and a
-`windows-latest` CI job): CI is the only Windows machine so far, and the
-first real link and test run. A release first if the owner wants one (the
-config file, the memory work and the crash fix are unreleased).
+**Next up:** the owner tries the zip on their Windows PC and sends
+`trailboard-logs` (`run-with-log.bat` makes it); fix what it shows (M17 steps
+3 and 5). Then CEF's sandbox on Windows, before any release there. A Linux
+release first if the owner wants one (the config file, the memory work and
+the crash fix are unreleased).
 
 **Backlog:** `:later` lines aren't saved across quits; the messages log
 is this session's only; after Esc clears a find, n starts again from the

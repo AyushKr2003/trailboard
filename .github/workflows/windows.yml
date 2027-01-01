@@ -98,7 +98,7 @@ jobs:
           $p.WaitForExit()
           if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
           if (-not $shot) { throw "never got to the screenshot" }
-          if (-not (Select-String -Quiet -SimpleMatch 'keys: KeyA Enter' run\log.txt)) { throw "the page didn't get the keys" }
+          if (-not (Select-String -Quiet -SimpleMatch 'keys: KeyA Enter KeyH KeyI Home PageUp text: a|Hi' run\log.txt)) { throw "the page didn't get the keys" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

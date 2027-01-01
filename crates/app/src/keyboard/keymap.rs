@@ -86,19 +86,11 @@ fn system_code(scancode: u32) -> i32 {
     scancode as i32 + 8
 }
 
-/// What Chromium takes for `scancode`: a key message's `lParam`.
+/// What Chromium takes for `scancode`: itself, with `0xE0..` for the
+/// extended keys (the arrows, Page Up, the keypad's Enter…), as winit has it.
 #[cfg(windows)]
 fn system_code(scancode: u32) -> i32 {
-    key_message(scancode)
-}
-
-/// The `lParam` of a Windows key message for a press of `scancode`: one
-/// repeat, the scancode in bits 16–23, and bit 24 for the extended keys
-/// (`0xE0..`: the arrows, Page Up, the keypad's Enter…).
-#[cfg(any(windows, test))]
-fn key_message(scancode: u32) -> i32 {
-    let extended = scancode & 0xFF00 == 0xE000;
-    (1 | (scancode & 0xFF) << 16 | u32::from(extended) << 24) as i32
+    scancode as i32
 }
 
 fn letter_code(c: char) -> KeyCode {
@@ -475,20 +467,12 @@ fn vk_code(c: KeyCode) -> i32 {
 mod tests {
     use super::*;
 
-    #[test]
-    fn windows_key_messages() {
-        assert_eq!(key_message(0x1E), 0x001E_0001, "A");
-        assert_eq!(key_message(0x49), 0x0049_0001, "the keypad's 9");
-        assert_eq!(key_message(0xE049), 0x0149_0001, "Page Up");
-        assert_eq!(key_message(0xE01C), 0x011C_0001, "the keypad's Enter");
-    }
-
     #[cfg(windows)]
     #[test]
     fn keypad_without_num_lock_is_the_extended_key() {
         let nine = PhysicalKey::Code(KeyCode::Numpad9);
-        assert_eq!(native_code(nine, Some(NamedKey::PageUp)), key_message(0xE049));
-        assert_eq!(native_code(nine, None), key_message(0x49));
+        assert_eq!(native_code(nine, Some(NamedKey::PageUp)), 0xE049);
+        assert_eq!(native_code(nine, None), 0x49);
     }
 
     #[cfg(not(windows))]
@@ -558,7 +542,7 @@ mod tests {
         let web = k.to_web(ModifiersState::CONTROL);
         assert_eq!(web.vk, 0x43);
         assert_eq!(web.text, None, "ctrl combos carry no text");
-        assert_eq!(web.native, 46 + 8, "evdev KEY_C + 8");
+        assert_eq!(web.native, system_code(46), "C's scancode, the same on both systems");
         let k = KeyIn::from_name("q", true, true).unwrap();
         assert_eq!(k.to_web(ModifiersState::SHIFT).text.as_deref(), Some("Q"));
         let k = KeyIn::from_name("enter", true, false).unwrap();

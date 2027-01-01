@@ -11,7 +11,7 @@ pub struct Key {
     /// Windows virtual-key code (`VK_*`), 0 if unknown.
     pub vk: i32,
     /// The system's code for the key, passed through as `native_key_code`:
-    /// the X11 keycode, or on Windows the key message's `lParam` for a press.
+    /// the X11 keycode, or on Windows the scancode (`0xE0..` if extended).
     pub native: i32,
     /// `flags::*` bits.
     pub modifiers: u32,
@@ -29,9 +29,7 @@ impl Key {
             ..Default::default()
         };
         if !self.pressed {
-            // A Windows key-up message also has "was down" and "going up" set.
-            let up = if cfg!(windows) { 0xC000_0000_u32 as i32 } else { 0 };
-            return vec![KeyEvent { type_: KeyEventType::KEYUP, native_key_code: self.native | up, ..base }];
+            return vec![KeyEvent { type_: KeyEventType::KEYUP, ..base }];
         }
         let mut out = vec![KeyEvent { type_: KeyEventType::RAWKEYDOWN, ..base }];
         if let Some(text) = &self.text {

@@ -61,17 +61,16 @@ impl App {
     /// through a shell, in its own process group, with nothing to read and
     /// its output dropped. A thread waits for it so it leaves no zombie.
     pub(crate) fn run_program(&mut self, words: &[String]) {
-        use std::os::unix::process::CommandExt;
         let Some((program, args)) = words.split_first() else {
             return self.toast("run needs a program");
         };
-        let started = std::process::Command::new(program)
+        let mut command = std::process::Command::new(program);
+        command
             .args(args)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .process_group(0)
-            .spawn();
+            .stderr(std::process::Stdio::null());
+        let started = crate::system::process::own_group(&mut command).spawn();
         match started {
             Ok(mut child) => {
                 log::info!("run: started {program:?} {args:?} (pid {})", child.id());

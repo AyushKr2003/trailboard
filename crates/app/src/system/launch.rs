@@ -125,6 +125,7 @@ impl EngineBuild {
     }
 }
 
+/// `--help`'s text, up to where the settings are (see [`PLACES`]).
 pub const USAGE: &str = "\
 Usage: trailboard [URL | FILE | WORDS]...
 
@@ -135,7 +136,18 @@ already running, the pages open in its window.
 Options:
   -h, --help     Show this help and exit
   -V, --version  Show the version and exit
+";
 
+/// Where settings and data are, the end of `--help`.
+#[cfg(windows)]
+pub const PLACES: &str = "
+Settings and keys are in %APPDATA%\\Trailboard\\config.toml. Data (board,
+history, crash.log) is kept in %LOCALAPPDATA%\\Trailboard.
+";
+
+/// Where settings and data are, the end of `--help`.
+#[cfg(not(windows))]
+pub const PLACES: &str = "
 Settings and keys are in $XDG_CONFIG_HOME/trailboard/config.toml (default
 ~/.config/trailboard/config.toml). Data (board, history, crash.log) is kept
 in $XDG_DATA_HOME/trailboard (default ~/.local/share/trailboard).
@@ -143,12 +155,42 @@ in $XDG_DATA_HOME/trailboard (default ~/.local/share/trailboard).
 
 /// `file://` URL of an absolute path, with the bytes a URL path can't hold
 /// percent-encoded.
+#[cfg(unix)]
 fn file_url(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
-    let mut out = String::from("file://");
-    for &b in path.as_os_str().as_bytes() {
+    format!("file://{}", encoded(path.as_os_str().as_bytes(), b""))
+}
+
+/// `file:///C:/…` URL of an absolute path.
+#[cfg(windows)]
+fn file_url(path: &Path) -> String {
+    drive_url(&path.to_string_lossy())
+}
+
+/// The URL of a Windows path as `canonicalize` gives it: `\\?\C:\a b` →
+/// `file:///C:/a%20b`, and a network share's `\\?\UNC\host\share` →
+/// `file://host/share`.
+#[cfg(any(windows, test))]
+fn drive_url(path: &str) -> String {
+    let (start, rest) = if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        ("file://", share)
+    } else if let Some(drive) = path.strip_prefix(r"\\?\") {
+        ("file:///", drive)
+    } else if let Some(share) = path.strip_prefix(r"\\") {
+        ("file://", share)
+    } else {
+        ("file:///", path)
+    };
+    format!("{start}{}", encoded(rest.replace('\\', "/").as_bytes(), b":"))
+}
+
+/// `path` percent-encoded, but for the bytes in `also`.
+fn encoded(path: &[u8], also: &[u8]) -> String {
+    let mut out = String::new();
+    for &b in path {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ if also.contains(&b) => out.push(b as char),
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -185,6 +227,15 @@ mod tests {
         assert_eq!(target("  ", cwd, &Settings::default()), None);
     }
 
+    #[test]
+    fn windows_paths_become_file_urls() {
+        assert_eq!(drive_url(r"\\?\C:\Users\me\a b#1.html"), "file:///C:/Users/me/a%20b%231.html");
+        assert_eq!(drive_url(r"D:\x.html"), "file:///D:/x.html");
+        assert_eq!(drive_url(r"\\?\UNC\nas\docs\x.pdf"), "file://nas/docs/x.pdf");
+        assert_eq!(drive_url(r"\\nas\docs\x.pdf"), "file://nas/docs/x.pdf");
+    }
+
+    #[cfg(unix)]
     #[test]
     fn files_against_the_working_directory() {
         let dir = tempfile::tempdir().unwrap();

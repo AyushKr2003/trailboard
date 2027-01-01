@@ -7,7 +7,8 @@
 //! hardware decoder (HEVC stops playing at all: Chromium has no software HEVC
 //! decoder). So when the first node is NVIDIA's, Trailboard points Chromium
 //! at the first one that isn't (`--render-node-override`), unless the
-//! command line already names one.
+//! command line already names one. Other systems have no render nodes (the
+//! list is empty), so nothing is overridden there.
 
 use std::path::Path;
 
@@ -65,6 +66,7 @@ mod tests {
         assert_eq!(override_for(&nodes(&[(128, "nouveau"), (129, "i915")])), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn reads_nodes_in_number_order() {
         let dir = tempfile::tempdir().unwrap();

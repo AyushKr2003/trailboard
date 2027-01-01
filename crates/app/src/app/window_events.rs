@@ -9,6 +9,7 @@ use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
+#[cfg(target_os = "linux")]
 use winit::platform::wayland::WindowAttributesExtWayland;
 use winit::window::{Window, WindowId};
 
@@ -22,8 +23,9 @@ impl ApplicationHandler for App {
         }
         let attrs = Window::default_attributes()
             .with_title("Trailboard")
-            .with_name("trailboard", "trailboard")
             .with_inner_size(winit::dpi::LogicalSize::new(1440.0, 900.0));
+        #[cfg(target_os = "linux")]
+        let attrs = attrs.with_name("trailboard", "trailboard");
         let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let display = event_loop.owned_display_handle();
         match pollster::block_on(Renderer::new(window, display)) {

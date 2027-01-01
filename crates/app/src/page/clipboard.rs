@@ -61,10 +61,21 @@ impl Clipboard {
         self.get()?.get_text().ok()
     }
 
+    /// Windows has no primary selection: nothing to set.
+    #[cfg(windows)]
+    pub fn set_primary(&mut self, _text: &str) {}
+
+    /// Windows has no primary selection: never any text.
+    #[cfg(windows)]
+    pub fn primary(&mut self) -> Option<String> {
+        None
+    }
+
     /// Puts `text` in the primary selection (what a middle click pastes).
     /// Under Wayland `wl-copy` does it when it is installed (arboard's
     /// data-control path can't reach the primary selection on every
     /// compositor); otherwise arboard.
+    #[cfg(not(windows))]
     pub fn set_primary(&mut self, text: &str) {
         use arboard::{LinuxClipboardKind, SetExtLinux};
         if let Some(prog) = wayland_tool("wl-copy") {
@@ -85,6 +96,7 @@ impl Clipboard {
 
     /// The primary selection's text (`wl-paste` under Wayland when it is
     /// installed, else arboard).
+    #[cfg(not(windows))]
     pub fn primary(&mut self) -> Option<String> {
         use arboard::{GetExtLinux, LinuxClipboardKind};
         if let Some(prog) = wayland_tool("wl-paste") {
@@ -125,6 +137,7 @@ impl Clipboard {
 }
 
 /// `name` on `PATH`, when running under Wayland.
+#[cfg(not(windows))]
 fn wayland_tool(name: &str) -> Option<std::path::PathBuf> {
     std::env::var_os("WAYLAND_DISPLAY")?;
     std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(name)).find(|p| p.is_file())
@@ -132,6 +145,7 @@ fn wayland_tool(name: &str) -> Option<std::path::PathBuf> {
 
 /// `wl-copy --primary` with `text` on its standard input; it forks to keep
 /// serving the selection, so this returns once it has read the text.
+#[cfg(not(windows))]
 fn wl_copy_primary(prog: &std::path::Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     let mut child = std::process::Command::new(prog)

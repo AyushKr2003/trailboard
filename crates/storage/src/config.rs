@@ -188,7 +188,7 @@ pub(crate) fn load_with(path: &Path, given: BTreeMap<PathBuf, String>) -> Result
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Problem { at: Source { file: path.into(), line: 1 }, message: format!("can't be read: {e}") }),
     };
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = crate::dirs::home();
     let mut loader = Loader { out: Config { files: vec![path.into()], ..Config::default() }, open: Vec::new(), read: 1, home, given };
     loader.file(path, &text)?;
     Ok(Some(loader.out))

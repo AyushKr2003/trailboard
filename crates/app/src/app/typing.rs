@@ -80,7 +80,6 @@ impl App {
 
     /// The field's text came: it goes to a private file and the editor starts on it.
     pub(crate) fn start_editor(&mut self, text: String) {
-        use std::os::unix::process::CommandExt;
         let Some(e) = self.editing.as_mut() else { return };
         let file = crate::page::editor::file_for(e.token);
         if let Err(err) = crate::page::editor::write_private(&file, &text) {
@@ -92,13 +91,13 @@ impl App {
             self.editing = None;
             return self.toast("No terminal for your editor · set TRAILBOARD_EDITOR to a command");
         };
-        let started = std::process::Command::new(&words[0])
+        let mut command = std::process::Command::new(&words[0]);
+        command
             .args(&words[1..])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .process_group(0)
-            .spawn();
+            .stderr(std::process::Stdio::null());
+        let started = crate::system::process::own_group(&mut command).spawn();
         match started {
             Ok(child) => {
                 log::info!("editor: started {words:?} (pid {})", child.id());

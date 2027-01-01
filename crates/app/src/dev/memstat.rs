@@ -127,14 +127,27 @@ pub fn breakdown(spare: u64) -> String {
     let m = |k: u64| k as f64 / 1024.0;
     let total = g.cef + g.gpu + g.heap + g.anon + g.shared + g.app + g.other;
     let named = |v: &[(String, u64)]| v.iter().map(|(n, k)| format!("{n} {:.1}", m(*k))).collect::<Vec<_>>().join(", ");
-    // SAFETY: mallinfo2 only reads glibc's own counters.
-    let mi = unsafe { libc::mallinfo2() };
+    let (used, free, mmapped) = malloc_counters();
     let b = |x: usize| x as f64 / (1024.0 * 1024.0);
     format!(
         "mem: pss {:.1} MiB = cef {:.1} gpu {:.1} heap {:.1} anon {:.1} shared {:.1} ({}) app {:.1} other {:.1} ({}); malloc in use {:.1} free {:.1} mmapped {:.1}; spare textures {:.1}",
         m(total), m(g.cef), m(g.gpu), m(g.heap), m(g.anon), m(g.shared), named(&g.top_shared), m(g.app), m(g.other), named(&g.top),
-        b(mi.uordblks), b(mi.fordblks), b(mi.hblkhd), b(spare as usize)
+        b(used), b(free), b(mmapped), b(spare as usize)
     )
+}
+
+/// malloc's bytes in use, free, and in mappings of their own.
+#[cfg(target_os = "linux")]
+fn malloc_counters() -> (usize, usize, usize) {
+    // SAFETY: mallinfo2 only reads glibc's own counters.
+    let mi = unsafe { libc::mallinfo2() };
+    (mi.uordblks, mi.fordblks, mi.hblkhd)
+}
+
+/// Only glibc has these counters (and only Linux the `/proc` files above).
+#[cfg(not(target_os = "linux"))]
+fn malloc_counters() -> (usize, usize, usize) {
+    (0, 0, 0)
 }
 
 #[cfg(test)]

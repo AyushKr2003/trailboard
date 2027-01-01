@@ -26,11 +26,7 @@ pub const FILE: &str = "keys";
 
 /// `$XDG_CONFIG_HOME/trailboard/keys` (`~/.config/trailboard/keys`).
 pub fn path() -> PathBuf {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/")).join(".config"));
-    config.join("trailboard").join(FILE)
+    crate::dirs::config_dir().join(FILE)
 }
 
 /// What the file holds: its entries and its bad lines, each with its

@@ -1,4 +1,4 @@
-//! Follows the desktop live, by events rather than polling:
+//! Linux: follows the desktop live, by events rather than polling:
 //! - the Omarchy theme and text size, through inotify on the theme's files
 //!   (re-armed after every change, since a theme switch replaces files and
 //!   directories, and on the nearest existing ancestor, so installing Omarchy
@@ -20,9 +20,9 @@ use std::process::Command;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use notify::event::{AccessKind, AccessMode, EventKind};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
+use super::changes_files;
 use crate::ui::theme::{self, Theme};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -144,14 +144,6 @@ impl Desktop {
         }
         next.filter(|t| t != current)
     }
-}
-
-/// Whether a watched path's event can change what it holds. Opening and
-/// reading don't: reading the theme (`Desktop::read`) opens the files it
-/// watches, and counting that as a change re-read them every 80 ms, waking
-/// the app for a frame each time.
-pub(crate) fn changes_files(kind: &EventKind) -> bool {
-    !matches!(kind, EventKind::Access(a) if *a != AccessKind::Close(AccessMode::Write))
 }
 
 fn nearest_existing(p: &Path) -> PathBuf {
@@ -302,18 +294,6 @@ fn follow_hyprland(tx: Sender<Event>, hyprctl: &Path, socket: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use notify::event::{AccessKind, AccessMode, CreateKind, EventKind, ModifyKind};
-
-    #[test]
-    fn reading_the_theme_is_no_change() {
-        assert!(!super::changes_files(&EventKind::Access(AccessKind::Open(AccessMode::Any))));
-        assert!(!super::changes_files(&EventKind::Access(AccessKind::Close(AccessMode::Read))));
-        assert!(!super::changes_files(&EventKind::Access(AccessKind::Read)));
-        assert!(super::changes_files(&EventKind::Access(AccessKind::Close(AccessMode::Write))));
-        assert!(super::changes_files(&EventKind::Modify(ModifyKind::Any)));
-        assert!(super::changes_files(&EventKind::Create(CreateKind::File)));
-    }
-
     #[test]
     fn hyprland_animations_switch() {
         assert_eq!(super::parse_animations(r#"{"option": "animations:enabled", "int": 0, "set": true}"#), Some(false));

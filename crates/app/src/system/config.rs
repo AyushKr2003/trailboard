@@ -14,8 +14,9 @@ use scene::settings::{Key, Settings};
 use scene::userkeys::Entry;
 use storage::config::{self, Config};
 
-use crate::app::{App, now_ms, open_externally};
+use crate::app::{App, now_ms};
 use crate::system::desktop::changes_files;
+use crate::system::process::open_externally;
 
 /// An edit settles this long after the last change before it is read:
 /// editors write in steps.
@@ -198,8 +199,10 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::fs;
 
+    #[cfg(unix)]
     fn settles(w: &mut ConfigWatch, within: Duration) -> bool {
         let until = Instant::now() + within;
         while Instant::now() < until {
@@ -211,6 +214,7 @@ mod tests {
         false
     }
 
+    #[cfg(unix)]
     #[test]
     fn edits_replacements_and_links_are_seen_and_other_files_are_not() {
         const SOON: Duration = Duration::from_secs(5);

@@ -199,11 +199,21 @@ pub fn start(cef_dir: &Path, cache_dir: &Path, accept_language: impl FnOnce() ->
 
 /// Whether a live Chromium holds the profile in `cache_dir`: its
 /// `SingletonLock` is a link to `host-pid`, and that process exists.
+#[cfg(not(windows))]
 pub(crate) fn profile_in_use(cache_dir: &Path) -> bool {
     let Ok(target) = std::fs::read_link(cache_dir.join("SingletonLock")) else { return false };
     let target = target.to_string_lossy();
     let pid = target.rsplit('-').next().and_then(|p| p.parse::<u32>().ok());
     pid.is_none_or(|pid| Path::new(&format!("/proc/{pid}")).exists())
+}
+
+/// Whether a live Chromium holds the profile in `cache_dir`: it keeps
+/// `lockfile` open, shared for reading only, so opening it to write fails.
+#[cfg(windows)]
+pub(crate) fn profile_in_use(cache_dir: &Path) -> bool {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    let lock = std::fs::OpenOptions::new().write(true).open(cache_dir.join("lockfile"));
+    lock.is_err_and(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
 }
 
 /// Handle to an initialized CEF. Call [`Engine::shutdown`] after every page is dropped.

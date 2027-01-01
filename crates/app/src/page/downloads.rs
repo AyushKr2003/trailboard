@@ -8,7 +8,8 @@ use scene::{Node, Vec2};
 use web::Page;
 use winit::event::MouseButton;
 
-use crate::app::{App, Confirm, home_relative, now_ms, open_externally, SidebarPress};
+use crate::app::{App, Confirm, home_path, home_relative, now_ms, SidebarPress};
+use crate::system::process::open_externally;
 use crate::keyboard::keymap::KeyIn;
 use crate::trails::panel::Panel;
 use crate::ui::omnibox::{Omnibox, Target};
@@ -74,9 +75,8 @@ impl App {
     pub(crate) fn save_download_as(&mut self, id: u32, text: &str) {
         let Some(pending) = self.save_as.take().filter(|s| s.id == id) else { return };
         let text = text.trim();
-        let home = std::env::var("HOME").unwrap_or_default();
         let mut path = match text.strip_prefix("~/") {
-            Some(rest) => std::path::Path::new(&home).join(rest),
+            Some(rest) => home_path().join(rest),
             None => std::path::PathBuf::from(text),
         };
         if text.is_empty() || path.is_relative() {

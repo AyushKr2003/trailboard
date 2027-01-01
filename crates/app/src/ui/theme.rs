@@ -8,7 +8,9 @@
 //! and hands new values to `Theme`.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+#[cfg(any(not(windows), test))]
+use std::path::Path;
+use std::path::PathBuf;
 
 use compositor::Rgba;
 
@@ -45,6 +47,7 @@ const FALLBACK: &[(&str, Rgb)] = &[
 
 /// Older and hand-made themes name some colours differently; each key takes
 /// the first of its other names the theme has.
+#[cfg(any(not(windows), test))]
 const ALIASES: &[&[&str]] = &[
     &["background", "bg", "color0"],
     &["foreground", "fg", "color7"],
@@ -66,6 +69,7 @@ pub struct Palette {
     pub light: bool,
 }
 
+#[cfg(any(not(windows), test))]
 fn parse_hex(s: &str) -> Option<Rgb> {
     let h = s.strip_prefix('#')?;
     if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -79,6 +83,7 @@ fn parse_hex(s: &str) -> Option<Rgb> {
 /// trailing comment), aliases filled in, and whether the theme is light: its
 /// `mode`, a `light.mode` file beside it (`light_mode_file`), or failing both
 /// a light background.
+#[cfg(any(not(windows), test))]
 pub fn parse_palette(text: &str, light_mode_file: bool) -> Palette {
     let mut colors = HashMap::new();
     let mut modes = HashMap::new();
@@ -132,6 +137,7 @@ pub fn parse_palette(text: &str, light_mode_file: bool) -> Palette {
 }
 
 /// Reads a theme's colors.toml; an unreadable file is an empty palette (the fallback).
+#[cfg(any(not(windows), test))]
 pub fn read_palette(theme_dir: &Path) -> Palette {
     match std::fs::read_to_string(theme_dir.join("colors.toml")) {
         Ok(text) => parse_palette(&text, theme_dir.join("light.mode").exists()),
@@ -182,6 +188,7 @@ pub fn with_config(desktop: &Palette, own: &storage::config::Theme) -> Palette {
 }
 
 /// `[font] base-size` from a shell.toml, if it sets one.
+#[cfg(any(not(windows), test))]
 pub fn parse_base_size(text: &str) -> Option<f32> {
     let mut in_font = false;
     for line in text.lines() {
@@ -199,9 +206,25 @@ pub fn parse_base_size(text: &str) -> Option<f32> {
 }
 
 /// Hyprland's `decoration:rounding` from `hyprctl -j getoption` output.
+#[cfg(any(not(windows), test))]
 pub fn parse_rounding(json: &str) -> Option<f32> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     v.get("int")?.as_i64().filter(|r| (0..=200).contains(r)).map(|r| r as f32)
+}
+
+/// The palette for a system that only says light or dark and an accent
+/// colour (Windows): the fallback one, turned light if need be, with the
+/// accent moved until it shows on the background.
+#[cfg(any(windows, test))]
+pub fn system_palette(light: bool, accent: Option<Rgb>) -> Palette {
+    use storage::config::ThemeMode;
+    let mode = if light { ThemeMode::Light } else { ThemeMode::Dark };
+    let mut palette = with_config(&Palette::default(), &storage::config::Theme { mode, ..Default::default() });
+    if let Some(accent) = accent {
+        let bg = Theme { palette: palette.clone(), ..Theme::default() }.background();
+        palette.colors.insert("accent".into(), loud(accent, bg, 3.0));
+    }
+    palette
 }
 
 /// Where Omarchy keeps the current theme (`TRAILBOARD_OMARCHY_STATE` overrides it for tests).
@@ -221,10 +244,11 @@ pub fn user_shell_toml() -> PathBuf {
 }
 
 fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"))
+    storage::dirs::home().unwrap_or_else(|| PathBuf::from("/tmp"))
 }
 
 /// Text size: the user's shell.toml, then the theme's, then Omarchy's 12 px.
+#[cfg(any(not(windows), test))]
 pub fn read_base_size(user_shell: &Path, state: &Path) -> f32 {
     [user_shell.to_path_buf(), state.join("theme/shell.toml")]
         .iter()
@@ -909,6 +933,21 @@ red = "#f7768e"
                 assert!(contrast(paper, ink) >= 4.5, "{c}: {paper:?} / {ink:?}");
                 assert_ne!(th.sticky_strip(c, false), paper);
             }
+        }
+    }
+
+    #[test]
+    fn a_system_with_only_a_mode_and_an_accent() {
+        let theme = |light, accent| Theme { palette: system_palette(light, accent), ..Theme::default() };
+        assert_eq!(theme(false, None), Theme::default(), "dark is the fallback palette");
+        let blue = [0x00, 0x78, 0xd4];
+        assert_eq!(theme(false, Some(blue)).accent(), blue, "one that shows is kept");
+        // Near-black on dark and near-white on light are moved until they show.
+        for (light, accent) in [(false, [0x10, 0x10, 0x20]), (true, [0xf0, 0xf0, 0xff])] {
+            let t = theme(light, Some(accent));
+            assert_eq!(t.light(), light);
+            assert!(contrast(t.accent(), t.background()) >= 3.0);
+            assert!(contrast(t.foreground(), t.background()) >= 7.0);
         }
     }
 

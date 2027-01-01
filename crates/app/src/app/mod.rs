@@ -790,7 +790,19 @@ pub(crate) enum Confirm {
     Dialog,
 }
 
+/// The user's locale as Windows names it (`en-IN`).
+#[cfg(windows)]
+pub(crate) fn system_locale() -> String {
+    use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
+    let mut name = [0u16; 85]; // LOCALE_NAME_MAX_LENGTH
+    // SAFETY: the length given is the buffer's.
+    let len = unsafe { GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
+    // The length counts the NUL at the end; 0 is a failure.
+    String::from_utf16_lossy(&name[..(len.max(1) - 1) as usize])
+}
+
 /// The desktop's locale (`en_IN.UTF-8`): `LC_ALL`, `LC_MESSAGES` or `LANG`.
+#[cfg(not(windows))]
 pub(crate) fn system_locale() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|l| !l.is_empty())).unwrap_or_default()
 }
@@ -802,37 +814,18 @@ pub(crate) fn local_ms(utc_ms: i64) -> i64 {
     utc_ms + i64::from(offset) * 1000
 }
 
-/// Opens a file or folder in the desktop's app for it (`xdg-open`, or
-/// `TRAILBOARD_OPENER` for tests), without waiting for it.
-pub(crate) fn open_externally(path: &str) {
-    let opener = std::env::var("TRAILBOARD_OPENER").ok().filter(|o| !o.is_empty()).unwrap_or_else(|| "xdg-open".into());
-    let path = path.to_string();
-    std::thread::spawn(move || {
-        let run = std::process::Command::new(&opener)
-            .arg(&path)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .status();
-        match run {
-            Ok(s) if s.success() => {}
-            Ok(s) => log::warn!("{opener} {path:?}: {s}"),
-            Err(e) => log::warn!("{opener} {path:?}: {e}"),
-        }
-    });
-}
-
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// `path` with the home folder written as `~`.
-/// The home folder (`$HOME`).
+/// The home folder (empty if the system names none).
 pub(crate) fn home_path() -> std::path::PathBuf {
-    std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default()
+    storage::dirs::home().unwrap_or_default()
 }
 
+/// `path` with the home folder written as `~`.
 pub(crate) fn home_relative(path: &std::path::Path) -> String {
-    match std::env::var_os("HOME").map(std::path::PathBuf::from) {
+    match storage::dirs::home() {
         Some(home) if home.as_os_str().len() > 1 => match path.strip_prefix(&home) {
             Ok(rest) => format!("~/{}", rest.display()),
             Err(_) => path.display().to_string(),

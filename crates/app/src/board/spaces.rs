@@ -49,7 +49,7 @@ impl App {
 
     /// Tell, once, that the last run crashed and where its report is.
     pub fn note_crash(&mut self, log: &std::path::Path) {
-        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let home = storage::dirs::home();
         let shown = match home.as_deref().and_then(|h| log.strip_prefix(h).ok()) {
             Some(rest) => format!("~/{}", rest.display()),
             None => log.display().to_string(),

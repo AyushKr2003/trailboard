@@ -166,8 +166,23 @@ impl Downloads {
 
 /// A file name that is safe to save under, from what the server or page
 /// suggested: one path component, no control characters, not hidden, not
-/// empty, at most 200 bytes (the extension kept).
+/// empty, at most 200 bytes (the extension kept); on Windows also none of
+/// the characters and device names it refuses.
 pub fn safe_name(suggested: &str) -> String {
+    let name = unix_name(suggested);
+    if cfg!(windows) { windows_name(&name) } else { name }
+}
+
+/// `name` with what Windows refuses in a file name replaced: `<>:"|?*`, and
+/// device names (`con`, `com1.txt`), which get a `_` in front.
+pub fn windows_name(name: &str) -> String {
+    let clean = name.replace(['<', '>', ':', '"', '|', '?', '*'], "_");
+    let stem = clean.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let port = |p: &str| stem.strip_prefix(p).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit());
+    if ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str()) || port("COM") || port("LPT") { format!("_{clean}") } else { clean }
+}
+
+fn unix_name(suggested: &str) -> String {
     let last = suggested.rsplit(['/', '\\']).next().unwrap_or("");
     let clean: String = last.chars().map(|c| if c.is_control() { '_' } else { c }).collect();
     let clean = clean.trim().trim_start_matches(['.', ' ']).trim_end_matches(['.', ' ']);
@@ -244,6 +259,15 @@ pub fn status(d: &Download, missing: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_windows_refuses_are_changed() {
+        assert_eq!(windows_name("a: b? <c>.pdf"), "a_ b_ _c_.pdf");
+        assert_eq!(windows_name("con"), "_con");
+        assert_eq!(windows_name("Com1.tar.gz"), "_Com1.tar.gz");
+        assert_eq!(windows_name("console.txt"), "console.txt");
+        assert_eq!(windows_name("com10.txt"), "com10.txt");
+    }
 
     #[test]
     fn names() {

@@ -24,7 +24,10 @@ pub fn desktop_wallpaper() -> Option<PathBuf> {
 /// Folders the photo list offers pictures from: the desktop theme's
 /// backgrounds, then the user's pictures (and a wallpapers folder in them).
 pub fn picture_dirs() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = storage::dirs::home().unwrap_or_default();
+    #[cfg(windows)]
+    let pictures = storage::dirs::Known::Pictures.path();
+    #[cfg(not(windows))]
     let pictures = std::env::var_os("XDG_PICTURES_DIR").map(PathBuf::from).unwrap_or_else(|| home.join("Pictures"));
     vec![
         crate::ui::theme::state_dir().join("theme/backgrounds"),

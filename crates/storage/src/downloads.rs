@@ -63,7 +63,7 @@ pub fn load_downloads(data_dir: &Path) -> Downloads {
             Some(Download {
                 key: 0,
                 url: e["url"].as_str()?.to_string(),
-                path: e["path"].as_str().filter(|p| p.starts_with('/'))?.to_string(),
+                path: e["path"].as_str().filter(|p| Path::new(p).is_absolute())?.to_string(),
                 received: e["received"].as_i64().unwrap_or(0),
                 total: e["total"].as_i64().unwrap_or(0),
                 state: e["state"].as_str().and_then(State::from_id)?,
@@ -99,13 +99,30 @@ pub fn download_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("TRAILBOARD_DOWNLOAD_DIR").filter(|d| !d.is_empty()) {
         return PathBuf::from(d);
     }
+    system_download_dir()
+}
+
+#[cfg(windows)]
+fn system_download_dir() -> PathBuf {
+    crate::dirs::Known::Downloads.path()
+}
+
+#[cfg(not(windows))]
+fn system_download_dir() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
     let config = std::env::var("XDG_CONFIG_HOME").ok().filter(|c| c.starts_with('/')).unwrap_or_else(|| format!("{home}/.config"));
     let dirs = fs::read_to_string(Path::new(&config).join("user-dirs.dirs")).unwrap_or_default();
     user_download_dir(&dirs, &home).unwrap_or_else(|| Path::new(&home).join("Downloads"))
 }
 
+/// The desktop folder, as Windows has it.
+#[cfg(windows)]
+pub fn desktop_dir() -> PathBuf {
+    crate::dirs::Known::Desktop.path()
+}
+
 /// The desktop folder: `XDG_DESKTOP_DIR` in `user-dirs.dirs`, else `~/Desktop`.
+#[cfg(not(windows))]
 pub fn desktop_dir() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
     let config = std::env::var("XDG_CONFIG_HOME").ok().filter(|c| c.starts_with('/')).unwrap_or_else(|| format!("{home}/.config"));

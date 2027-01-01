@@ -669,6 +669,7 @@ mod tests {
         assert_eq!(p.load().settings, c.settings);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_change_goes_to_the_file_that_sets_it() {
         use std::os::unix::fs::{PermissionsExt, symlink};

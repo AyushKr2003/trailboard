@@ -1,4 +1,4 @@
-//! Trailboard: a canvas browser for Linux. Pages live as cards on an infinite
+//! Trailboard: a canvas browser for Linux (Windows is under way: PLAN.md M17). Pages live as cards on an infinite
 //! board; links open beside the page they came from.
 
 mod app;
@@ -19,27 +19,27 @@ use std::time::Instant;
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 
+/// The engine's library, beside the executable in a bundle.
+const ENGINE: &str = if cfg!(windows) { "libcef.dll" } else { "libcef.so" };
+
 fn cef_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("CEF_PATH") {
         return PathBuf::from(p);
     }
     // Bundled layout: CEF files next to the executable.
     let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from));
-    if let Some(dir) = exe_dir.filter(|d| d.join("libcef.so").exists()) {
+    if let Some(dir) = exe_dir.filter(|d| d.join(ENGINE).exists()) {
         return dir;
     }
     dirs_home().join(".local/share/cef")
 }
 
 fn data_dir() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| dirs_home().join(".local/share"))
-        .join("trailboard")
+    storage::dirs::data_dir()
 }
 
 fn dirs_home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"))
+    storage::dirs::home().unwrap_or_else(|| PathBuf::from("/tmp"))
 }
 
 fn main() -> ExitCode {
@@ -51,7 +51,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         launch::Command::Help => {
-            print!("{}", launch::USAGE);
+            print!("{}{}", launch::USAGE, launch::PLACES);
             return ExitCode::SUCCESS;
         }
         launch::Command::Run => {}

@@ -8,7 +8,6 @@
 //! changed since.
 
 use std::ffi::OsString;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Folder inside Documents that saves go to.
@@ -18,13 +17,20 @@ pub const FOLDER: &str = "Trailboard";
 const NAME_CHARS: usize = 80;
 
 /// `Documents/Trailboard` for this user (see the module docs).
+#[cfg(windows)]
+pub fn export_dir() -> PathBuf {
+    crate::dirs::Known::Documents.path().join(FOLDER)
+}
+
+/// `Documents/Trailboard` for this user (see the module docs).
+#[cfg(not(windows))]
 pub fn export_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| home.join(".config"));
-    let user_dirs = fs::read_to_string(config.join("user-dirs.dirs")).ok();
+    let user_dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).ok();
     documents_dir(std::env::var_os("XDG_DOCUMENTS_DIR"), &home, user_dirs.as_deref()).join(FOLDER)
 }
 
@@ -57,7 +63,8 @@ pub fn file_stem(title: &str, fallback: &str) -> String {
     let clean = clean.trim_start_matches('.').trim();
     let cut: String = clean.chars().take(NAME_CHARS).collect();
     let cut = cut.trim().to_string();
-    if cut.is_empty() { fallback.to_string() } else { cut }
+    let name = if cut.is_empty() { fallback.to_string() } else { cut };
+    if cfg!(windows) { scene::download::windows_name(&name) } else { name }
 }
 
 /// Writes `text` as `dir/stem.md` (atomically, creating `dir`) and returns the
@@ -103,6 +110,7 @@ fn is_named(p: &Path, dir: &Path, stem: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn documents_folder_comes_from_env_file_or_home() {

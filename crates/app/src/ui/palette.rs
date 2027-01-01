@@ -707,7 +707,7 @@ pub fn photo_rows(query: &str, files: &[std::path::PathBuf], current: Option<&st
     let q = query.trim();
     let typed = q.strip_prefix("~/").map_or_else(
         || std::path::PathBuf::from(q),
-        |rest| std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(rest),
+        |rest| storage::dirs::home().unwrap_or_default().join(rest),
     );
     let mut out = Vec::new();
     if typed.is_absolute() && storage::photo::is_picture(&typed) && typed.is_file() {

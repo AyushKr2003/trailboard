@@ -1,12 +1,23 @@
-//! Chromium's sandbox on Linux. Chromium confines its renderers either with
+//! Chromium's sandbox. On Linux Chromium confines its renderers either with
 //! unprivileged user namespaces (plus seccomp-bpf) or, where a kernel or
 //! AppArmor forbids those, with a setuid-root `chrome-sandbox` helper beside
 //! the executable. When it can use neither it aborts ("No usable sandbox!"),
 //! so we look first and run without the sandbox, loudly, rather than not at all.
+//! On Windows it needs CEF's own start-up program, which Trailboard doesn't use
+//! yet (PLAN.md M17, step 2), so it is off there.
 //! `TRAILBOARD_NO_SANDBOX=1` turns it off on purpose (for debugging).
 
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
+mod windows;
+
+use std::path::PathBuf;
+
+#[cfg(target_os = "linux")]
+pub use linux::detect;
+#[cfg(windows)]
+pub use windows::detect;
 
 /// How Chromium's child processes are confined.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +37,8 @@ pub enum Why {
     OptOut,
     /// No user namespaces, and no setuid helper (missing, or not root-owned 4755).
     Unavailable,
+    /// Trailboard can't start it on this system yet (Windows).
+    NotYet,
 }
 
 impl Sandbox {
@@ -43,6 +56,7 @@ impl Sandbox {
                  unprivileged user namespaces and there is no root-owned, setuid `chrome-sandbox` \
                  beside the executable"
                 .into(),
+            Sandbox::Off(Why::NotYet) => "sandbox: OFF, pages run unconfined: Trailboard can't start it on this system yet".into(),
         }
     }
 
@@ -53,6 +67,7 @@ impl Sandbox {
             Sandbox::Setuid(_) => "On · setuid helper",
             Sandbox::Off(Why::OptOut) => "Off · TRAILBOARD_NO_SANDBOX",
             Sandbox::Off(Why::Unavailable) => "Off · not supported here",
+            Sandbox::Off(Why::NotYet) => "Off · not ready on this system",
         }
     }
 
@@ -65,13 +80,14 @@ impl Sandbox {
             Sandbox::Off(Why::Unavailable) => {
                 "Off: no unprivileged user namespaces here, and chrome-sandbox isn't setuid root · see the README"
             }
+            Sandbox::Off(Why::NotYet) => "Off: Trailboard can't start Chromium's sandbox on this system yet",
         }
     }
 
     /// The sandbox is off because the system can't run it (not by choice):
     /// worth telling the user about once.
     pub fn unsupported(&self) -> bool {
-        *self == Sandbox::Off(Why::Unavailable)
+        matches!(self, Sandbox::Off(Why::Unavailable | Why::NotYet))
     }
 }
 
@@ -106,50 +122,6 @@ pub fn choose(opt_out: bool, namespaces: bool, helper: Option<(PathBuf, Helper)>
 /// `TRAILBOARD_NO_SANDBOX` set to anything but empty or `0`.
 pub fn opted_out(value: Option<&str>) -> bool {
     value.is_some_and(|v| !v.is_empty() && v != "0")
-}
-
-/// Looks at this system and picks. `exe_dir` is where Chromium looks for
-/// `chrome-sandbox` (the browser executable's directory).
-pub fn detect(exe_dir: &Path) -> Sandbox {
-    let opt_out = opted_out(std::env::var("TRAILBOARD_NO_SANDBOX").ok().as_deref());
-    if opt_out {
-        return choose(true, false, None);
-    }
-    let path = exe_dir.join("chrome-sandbox");
-    let helper = std::fs::metadata(&path).ok().map(|m| {
-        let mode = m.mode();
-        (path, Helper { owner_root: m.uid() == 0, setuid: mode & 0o4000 != 0, executable: mode & 0o111 != 0 })
-    });
-    choose(false, namespaces_work(), helper)
-}
-
-/// Chromium's own test: can a child make new user, PID and network namespaces?
-/// The PID and network ones need capabilities inside the new user namespace,
-/// so this also fails where AppArmor (Ubuntu 24.04+) strips them.
-fn namespaces_work() -> bool {
-    // SAFETY: the child only calls the async-signal-safe `unshare` and `_exit`.
-    unsafe {
-        match libc::fork() {
-            -1 => false,
-            0 => {
-                let ok = libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWPID | libc::CLONE_NEWNET) == 0;
-                libc::_exit(if ok { 0 } else { 1 })
-            }
-            pid => {
-                let mut status = 0;
-                loop {
-                    let r = libc::waitpid(pid, &mut status, 0);
-                    if r == pid {
-                        break;
-                    }
-                    if r == -1 && *libc::__errno_location() != libc::EINTR {
-                        return false;
-                    }
-                }
-                libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -196,8 +168,9 @@ mod tests {
     }
 
     #[test]
-    fn only_unavailable_is_unsupported() {
+    fn off_without_asking_is_unsupported() {
         assert!(Sandbox::Off(Why::Unavailable).unsupported());
+        assert!(Sandbox::Off(Why::NotYet).unsupported());
         assert!(!Sandbox::Off(Why::OptOut).unsupported());
         assert!(!Sandbox::Namespaces.unsupported());
         assert!(!Sandbox::Setuid(PathBuf::from("/x")).unsupported());
@@ -212,11 +185,5 @@ mod tests {
         assert!(!opted_out(Some("0")));
         assert!(opted_out(Some("1")));
         assert!(opted_out(Some("yes")));
-    }
-
-    #[test]
-    fn probe_runs() {
-        // Whatever this machine allows, probing must return and not hang.
-        let _ = namespaces_work();
     }
 }

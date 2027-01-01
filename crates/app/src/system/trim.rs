@@ -42,9 +42,11 @@ impl Trim {
     }
 }
 
-/// Returns malloc's free pages to the system; how long it took.
+/// Returns malloc's free pages to the system; how long it took. Only glibc
+/// keeps them for good, so elsewhere there is nothing to do.
 pub fn trim() -> Duration {
     let start = Instant::now();
+    #[cfg(target_os = "linux")]
     // SAFETY: malloc_trim only touches glibc's own arenas, under their locks.
     unsafe { libc::malloc_trim(0) };
     start.elapsed()

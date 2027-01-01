@@ -2999,6 +2999,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml_edit",
+ "windows-sys 0.61.2",
  "zune-jpeg",
  "zune-png",
 ]
@@ -3298,6 +3299,7 @@ dependencies = [
  "storage",
  "tempfile",
  "web",
+ "windows-sys 0.61.2",
  "winit",
 ]
 

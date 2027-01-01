@@ -33,6 +33,7 @@ pub(crate) struct Editing {
 
 /// Terminals tried, in order, when neither `xdg-terminal-exec` nor
 /// `$TERMINAL` is there. Each takes `-e program args…`.
+#[cfg(not(windows))]
 const TERMINALS: &[&str] = &["foot", "kitty", "alacritty", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm"];
 
 /// The command that edits `file`: `env` reads an environment variable,
@@ -41,7 +42,8 @@ const TERMINALS: &[&str] = &["foot", "kitty", "alacritty", "ghostty", "wezterm",
 /// - `TRAILBOARD_EDITOR` is the whole command, run as is (`gvim -f`,
 ///   `code --wait`); `{file}` in it is the file, else the file goes last.
 /// - Else `$VISUAL`, `$EDITOR` or `vi` runs in a terminal:
-///   `xdg-terminal-exec`, `$TERMINAL -e`, or the first of [`TERMINALS`].
+///   `xdg-terminal-exec`, `$TERMINAL -e`, or the first of `TERMINALS`.
+///   On Windows it gets a console window, and without either it is Notepad.
 ///
 /// Words are split at spaces (no shell, no quoting). `None`: no terminal.
 pub fn command(file: &Path, env: impl Fn(&str) -> Option<String>, found: impl Fn(&str) -> bool) -> Option<Vec<String>> {
@@ -58,9 +60,27 @@ pub fn command(file: &Path, env: impl Fn(&str) -> Option<String>, found: impl Fn
         }
         return Some(words);
     }
+    in_terminal(&file, set, found)
+}
+
+/// Notepad, or `$VISUAL` or `$EDITOR` in a console window of its own.
+#[cfg(windows)]
+fn in_terminal(file: &str, set: impl Fn(&str) -> Option<String>, _found: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+    let Some(editor) = set("VISUAL").or_else(|| set("EDITOR")) else {
+        return Some(vec!["notepad.exe".to_string(), file.to_string()]);
+    };
+    let mut words = vec!["conhost.exe".to_string()];
+    words.extend(editor.split_whitespace().map(str::to_string));
+    words.push(file.to_string());
+    Some(words)
+}
+
+/// `$VISUAL`, `$EDITOR` or `vi` in the first terminal there is.
+#[cfg(not(windows))]
+fn in_terminal(file: &str, set: impl Fn(&str) -> Option<String>, found: impl Fn(&str) -> bool) -> Option<Vec<String>> {
     let editor = set("VISUAL").or_else(|| set("EDITOR")).unwrap_or_else(|| "vi".to_string());
     let mut edit: Vec<String> = editor.split_whitespace().map(str::to_string).collect();
-    edit.push(file);
+    edit.push(file.to_string());
     let mut words: Vec<String> = if found("xdg-terminal-exec") {
         vec!["xdg-terminal-exec".to_string()]
     } else if let Some(t) = set("TERMINAL") {
@@ -81,12 +101,16 @@ pub fn on_path(name: &str) -> bool {
 }
 
 /// Where field `token`'s text waits while it is edited: the user's private
-/// runtime folder (never written to disk on most systems), else the cache.
+/// runtime folder (never written to disk on most systems), else the cache;
+/// on Windows the app's data folder, which only the user can read.
 pub fn file_for(token: u64) -> PathBuf {
+    #[cfg(windows)]
+    let dir = storage::dirs::data_dir().join("fields");
+    #[cfg(not(windows))]
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"))
+        .unwrap_or_else(|| storage::dirs::home().unwrap_or_default().join(".cache"))
         .join("trailboard");
     dir.join(format!("field-{token}.txt"))
 }
@@ -94,11 +118,15 @@ pub fn file_for(token: u64) -> PathBuf {
 /// Writes `text` to `path`, readable by you only.
 pub fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    // On Windows the folder it is in already keeps others out.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut f = options.open(path)?;
     f.write_all(text.as_bytes())
 }
 
@@ -126,6 +154,7 @@ mod tests {
         assert_eq!(c, ["gvim", "-f", "/run/f.txt", "+1"]);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn editor_runs_in_a_terminal() {
         let f = Path::new("/run/f.txt");

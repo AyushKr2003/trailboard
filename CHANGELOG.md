@@ -33,6 +33,13 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
   repeated screen captures on NVIDIA): the frame is drawn as usual and the
   window's surface is set up again before the next one.
 
+### Internal
+
+- **The reader for the coming config file** (PLAN.md M14, step 1):
+  `storage::config` reads settings, theme colours, keys and aliases from
+  `config.toml`, which can `import` other files, and says the file and
+  line of anything wrong. The app doesn't use it yet.
+
 ### Docs
 
 - The performance work and the CI benchmark (PLAN.md M16, M16b) are closed; `docs/BUGS.md`, its

@@ -88,7 +88,7 @@ compare Trailboard with Chrome in the same job, never across jobs.
 | | Milestone | What it gives |
 |---|---|---|
 | ⬜ | M10 Optional extras | See §8; most items on hold |
-| ⬜ | **M14 Config file** | One hand-editable `~/.config/trailboard/config.toml` for settings, key bindings and theme; the UI writes it without losing comments |
+| 🟡 | **M14 Config file** | One hand-editable `~/.config/trailboard/config.toml`, which can import others, for settings, key bindings and theme; the UI writes it without losing comments |
 | ⬜ | **M17 Windows** | Windows 10 and 11 (x64): Linux-only parts behind platform seams, CEF for Windows, a Windows CI build, a portable zip; Linux unchanged |
 
 ### Owner decisions that still bind
@@ -112,7 +112,7 @@ compare Trailboard with Chrome in the same job, never across jobs.
   stays for anyone who binds a player in the key file.
 - NVIDIA's Vulkan driver on hybrid laptops stays loaded (2026-11-29).
 
-### M14: Config file ⬜
+### M14: Config file 🟡
 
 One file a user can edit by hand for everything they can change. Today:
 `$DATA/settings.json`, `$XDG_CONFIG_HOME/trailboard/keys` and the
@@ -132,10 +132,25 @@ Omarchy palette.
 - **Theme overrides, not replaces:** `[theme]` sets palette keys
   (`"#rrggbb"`) and `mode = "follow" | "dark" | "light"`; unset keys
   follow Omarchy; derived colours are computed from the result.
+- **Imports** (2027-01-01): a top-level `import = ["keys.toml", …]` splits
+  the config over files. They are read in order, each over the one before,
+  and the importing file over them all; tables merge key by key. Paths are
+  relative to the file naming them, or `~/…` or absolute. Imports may
+  import; loops are reported. A missing or broken import is reported and
+  the rest loads. No auto-loaded `config.d/`.
+- **Writes go where the value is set:** the UI edits the file that sets
+  the value in use (`Config::source`), else `config.toml`.
+- **Names** are `settings.json`'s, except the engine (`[search] engine`).
+  Values are exact ids, `true`/`false` or numbers. A `config.toml` from a
+  newer build isn't read (last good config), like the other formats.
+- **Search keywords:** the first list replaces the defaults, later files
+  add or replace by keyword, `keywords = []` removes them all.
 
 ```toml
 version = 1
+import = ["keys.toml", "theme.toml"]   # optional
 [general]  [look]  [privacy]  [permissions]  [network]  [downloads]
+[search]              # engine
 [[search.keywords]]   # keyword, name, url
 [theme]               # mode, accent = "#7aa2f7", …
 [keys.page]           # gs = "open https://…{url}"; d = "" unbinds
@@ -143,20 +158,21 @@ version = 1
 ```
 
 **Steps:**
-- ⬜ 1. **Reader:** `storage::config` parses field by field, errors carry
-  line numbers; unit tests for every section, bad values, unknown keys,
-  a newer `version`.
+- ✅ 1. **Reader** (2027-01-01): `storage::config` parses field by field,
+  follows imports, and keeps each value's file and line; unit tests for
+  every section, bad values, unknown keys, a newer `version`, merging,
+  broken imports and loops. The app doesn't use it until step 2.
 - ⬜ 2. **Migration:** with no `config.toml`, write one from
   `settings.json` and `keys` (commented, defaults shown); old files kept
   as a backup, no longer read.
 - ⬜ 3. **Writing back** through `toml_edit`, atomically; a commented
   file round-trips a `:set` unchanged but for one value.
-- ⬜ 4. **Live reload:** watch the file, apply on save; `:config`
+- ⬜ 4. **Live reload:** watch `Config::files`, apply on save; `:config`
   (`$EDITOR`), `:config-reload`; the `?` sheet follows.
 - ⬜ 5. **Theme** overrides and forced mode, with screenshot checks.
 - ⬜ 6. **Docs:** every key in `docs/GUIDE.md`, README, CHANGELOG.
 
-**Open:** per-site settings stay out (lean); no `config.d/` drop-ins for now.
+**Open:** per-site settings stay out (lean).
 
 ### M17: Windows ⬜
 
@@ -218,21 +234,20 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2027-01-01. Fixed the crash on a "suboptimal" frame
-(`Renderer::render` configures the surface before the next frame, not while
-holding this one). Tests and clippy pass. Checked with `grim` in a loop on
-a headless sway with an animated page: on NVIDIA the old code crashed with
-the reported error and the fixed code ran through three times; Intel never
-crashed. With the suboptimal path forced, the fixed code drew on through
-30+ such frames on each GPU.
+**Last session:** 2027-01-01. M14 step 1: `storage::config` reads
+`config.toml` and its imports (rules in M14). Nothing calls it yet, so the
+app behaves as before; checked by unit tests and clippy, no e2e run.
+Earlier that day: the crash on a "suboptimal" frame (`1d1290e`).
 
 **Release:** v0.3.0 is out (run 46285383702; the Debian and Ubuntu checks
 needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** M14 (config file) step 1, or M17 (Windows), the owner's
-pick.
+**Next up:** M14 step 2 (migration from `settings.json` and `keys`, and
+the app reading `config.toml`). Steps 2 and 3 should reach users together:
+once `config.toml` is the source of truth, the settings page must write it.
+M17 (Windows) after that.
 
 **Backlog:** `:later` lines aren't saved across quits; the messages log
 is this session's only; after Esc clears a find, n starts again from the

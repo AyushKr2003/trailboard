@@ -3,6 +3,7 @@
 //! Each space has its own board; `spaces` holds the index of spaces.
 
 pub mod commands;
+pub mod config;
 pub mod crash;
 pub mod downloads;
 pub mod export;

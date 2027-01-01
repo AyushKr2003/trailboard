@@ -227,7 +227,7 @@ impl App {
             match key {
                 prefs::Key::Search => self.engine_changed(),
                 prefs::Key::NewCard | prefs::Key::ScrollSpeed | prefs::Key::DownloadTo | prefs::Key::SpacePanel | prefs::Key::ModeLabel => {}
-                prefs::Key::Corners => self.set_theme(self.theme.clone()),
+                prefs::Key::Corners => self.set_theme(self.desktop_theme.clone()),
                 prefs::Key::Backdrop => self.backdrop_changed(),
                 prefs::Key::LivePages => {
                     self.max_live = self.settings.live_pages;
@@ -564,7 +564,7 @@ impl App {
         };
         self.settings.corner_radius = px;
         log::info!("setting Corners = {}", self.settings.value(prefs::Key::Corners));
-        self.set_theme(self.theme.clone());
+        self.set_theme(self.desktop_theme.clone());
         self.save_settings();
     }
 

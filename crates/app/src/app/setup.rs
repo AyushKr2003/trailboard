@@ -169,6 +169,7 @@ impl App {
             dirty: false,
             last_save: Instant::now(),
             theme: Theme::default(),
+            desktop_theme: Theme::default(),
             desktop: None,
             page_scheme: None,
             note_target: None,

@@ -5,7 +5,7 @@ use scene::{NodeId, placement, Vec2};
 use storage::spaces;
 
 use crate::system::desktop::Desktop;
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, with_config};
 use super::{App, Confirm};
 
 impl App {
@@ -17,7 +17,7 @@ impl App {
     /// Start following the desktop's look (once the window exists).
     pub(crate) fn start_desktop(&mut self) {
         let d = Desktop::new(crate::ui::theme::state_dir(), crate::ui::theme::user_shell_toml(), true);
-        let t = d.read(&self.theme);
+        let t = d.read(&self.desktop_theme);
         self.desktop = Some(d);
         self.set_theme(t);
     }
@@ -35,7 +35,11 @@ impl App {
         }
     }
 
+    /// Draws with the desktop's look `t`, the config's `[theme]` and the
+    /// *Corners* setting over it.
     pub(crate) fn set_theme(&mut self, mut t: Theme) {
+        self.desktop_theme = t.clone();
+        t.palette = with_config(&t.palette, &self.config.theme);
         t.rounding = self.settings.corner_radius(t.hyprland);
         log::info!(
             "theme: {} accent={:?} background={:?} rounding={} text-scale={:.2}",
@@ -59,7 +63,7 @@ impl App {
         self.follow_config();
         self.check_wallpaper(false);
         let before = self.desktop.as_ref().and_then(Desktop::full_window);
-        if let Some(t) = self.desktop.as_mut().and_then(|d| d.poll(&self.theme)) {
+        if let Some(t) = self.desktop.as_mut().and_then(|d| d.poll(&self.desktop_theme)) {
             self.set_theme(t);
         }
         if self.desktop.as_ref().and_then(Desktop::full_window) != before {

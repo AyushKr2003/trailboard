@@ -139,6 +139,48 @@ pub fn read_palette(theme_dir: &Path) -> Palette {
     }
 }
 
+/// The desktop's palette with the config's `[theme]` over it.
+///
+/// Light or dark is what `mode` says; following, a `background` of the
+/// user's own decides, else the desktop. Where that is not what the
+/// desktop's theme was made for, the colours the user didn't set are made to
+/// fit: the background and text keep the theme's hue at the other end of the
+/// scale, and the named colours move until they show on it (3:1).
+pub fn with_config(desktop: &Palette, own: &storage::config::Theme) -> Palette {
+    use storage::config::ThemeMode;
+    let mut p = desktop.clone();
+    p.colors.extend(own.colours.iter().map(|(k, c)| (k.clone(), *c)));
+    p.light = match (own.mode, own.colours.get("background")) {
+        (ThemeMode::Dark, _) => false,
+        (ThemeMode::Light, _) => true,
+        (ThemeMode::Follow, Some(bg)) => to_oklab(*bg)[0] > 0.6,
+        (ThemeMode::Follow, None) => desktop.light,
+    };
+    if p.light == desktop.light {
+        return p;
+    }
+    // From the theme's own hue: a little of it in the background, more in the text.
+    let was = Theme { palette: desktop.clone(), ..Theme::default() };
+    let [_, a, b] = to_oklab(was.background());
+    let (bg, fg, tint) = if p.light { (0.965, 0.29, 0.25) } else { (0.24, 0.90, 1.0) };
+    let mut set = |name: &str, c: Rgb| {
+        if !own.colours.contains_key(name) {
+            p.colors.insert(name.to_string(), c);
+        }
+    };
+    set("background", from_oklab([bg, a * tint, b * tint]));
+    let bg = own.colours.get("background").copied().unwrap_or(from_oklab([bg, a * tint, b * tint]));
+    set("foreground", loud(from_oklab([fg, a * 0.8, b * 0.8]), bg, 7.0));
+    for (name, _) in FALLBACK {
+        if !matches!(*name, "background" | "foreground" | "selection") {
+            set(name, loud(was.color(name), bg, 3.0));
+        }
+    }
+    let accent = own.colours.get("accent").copied().unwrap_or_else(|| loud(was.accent(), bg, 3.0));
+    set("selection", blend(bg, accent, 0.25));
+    p
+}
+
 /// `[font] base-size` from a shell.toml, if it sets one.
 pub fn parse_base_size(text: &str) -> Option<f32> {
     let mut in_font = false;
@@ -921,4 +963,44 @@ red = "#f7768e"
         }
     }
 
+
+    fn own(mode: storage::config::ThemeMode, colours: &[(&str, Rgb)]) -> storage::config::Theme {
+        storage::config::Theme { mode, colours: colours.iter().map(|(k, c)| (k.to_string(), *c)).collect() }
+    }
+
+    #[test]
+    fn the_config_sets_colours_over_the_desktops() {
+        use storage::config::{THEME_COLOURS, ThemeMode::*};
+        assert!(FALLBACK.iter().map(|(n, _)| *n).eq(THEME_COLOURS), "the config takes every colour we draw with");
+        let desktop = parse_palette("mode = \"dark\"\nbackground = \"#182336\"\naccent = \"#b2c8ec\"\nred = \"#f58e9f\"\n", false);
+        assert_eq!(with_config(&desktop, &own(Follow, &[])), desktop);
+        assert_eq!(with_config(&desktop, &own(Dark, &[])), desktop);
+        let p = with_config(&desktop, &own(Follow, &[("accent", [1, 2, 3])]));
+        assert_eq!((p.colors["accent"], p.colors["red"], p.light), ([1, 2, 3], desktop.colors["red"], false));
+        // Without a desktop theme too.
+        let p = with_config(&Palette::default(), &own(Follow, &[("accent", [1, 2, 3])]));
+        assert_eq!(Theme { palette: p, ..Theme::default() }.accent(), [1, 2, 3]);
+    }
+
+    #[test]
+    fn the_other_mode_reads_well_and_keeps_what_was_set() {
+        use storage::config::ThemeMode::*;
+        let night = parse_palette("background = \"#182336\"\nforeground = \"#d6dce9\"\naccent = \"#b2c8ec\"\nyellow = \"#e9ca8d\"\n", false);
+        let day = parse_palette("background = \"#fbf1c7\"\nforeground = \"#3c3836\"\naccent = \"#076678\"\n", false);
+        let white = parse_palette("background = \"#ffffff\"\nforeground = \"#000000\"\naccent = \"#6e6e6e\"\n", false);
+        for (desktop, mode) in [(&night, Light), (&Palette::default(), Light), (&day, Dark), (&white, Dark)] {
+            let t = Theme { palette: with_config(desktop, &own(mode, &[])), ..Theme::default() };
+            assert_eq!(t.light(), mode == Light);
+            assert_eq!(luminance(t.background()) > 0.5, t.light(), "{:?}", t.background());
+            assert!(contrast(t.text(), t.panel()) >= 6.9 && contrast(t.foreground(), t.background()) >= 6.9);
+            for (name, _) in FALLBACK.iter().filter(|(n, _)| !matches!(*n, "background" | "selection")) {
+                assert!(contrast(t.color(name), t.background()) >= 2.95, "{name} {:?}", t.color(name));
+            }
+        }
+        // A light background of the user's own makes the theme light by itself.
+        let p = with_config(&night, &own(Follow, &[("background", [250, 250, 250]), ("yellow", [255, 255, 0])]));
+        assert!(p.light);
+        assert_eq!((p.colors["background"], p.colors["yellow"]), ([250, 250, 250], [255, 255, 0]), "as set");
+        assert!(contrast(p.colors["foreground"], [250, 250, 250]) >= 6.9);
+    }
 }

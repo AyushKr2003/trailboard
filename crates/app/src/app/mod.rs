@@ -621,6 +621,8 @@ pub(crate) struct App {
     pub(crate) last_save: Instant,
     /// The Omarchy look in effect, and what follows the desktop for changes.
     pub(crate) theme: Theme,
+    /// The desktop's look alone, without the config's `[theme]`.
+    pub(crate) desktop_theme: Theme,
     pub(crate) desktop: Option<Desktop>,
     /// Page colour scheme last sent to pages (dark).
     pub(crate) page_scheme: Option<bool>,

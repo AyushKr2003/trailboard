@@ -149,9 +149,13 @@ impl App {
         self.saved_settings = self.settings.clone();
         let settings_differ = before != self.settings;
         let keys_differ = !entries(&old).eq(entries(&self.config));
-        if settings_differ || keys_differ || mended || asked {
-            log::info!("config: read again (settings changed: {settings_differ}, keys changed: {keys_differ})");
+        let theme_differs = old.theme != self.config.theme;
+        if settings_differ || keys_differ || theme_differs || mended || asked {
+            log::info!("config: read again (changed: settings {settings_differ}, keys {keys_differ}, theme {theme_differs})");
             self.toast("Config applied");
+        }
+        if theme_differs {
+            self.set_theme(self.desktop_theme.clone());
         }
         if settings_differ {
             self.apply_settings(&changed_keys(&before, &self.settings), &before);

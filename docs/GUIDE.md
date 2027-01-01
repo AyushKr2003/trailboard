@@ -217,6 +217,14 @@ its wallpaper (for *Board background: Photo*) and, with *Corners: Follow
 Hyprland*, Hyprland's window rounding. Elsewhere it uses a dark palette with
 a yellow accent.
 
+`[theme]` in the config file (`:config`) goes over that: `accent = "#7aa2f7"`
+sets a colour (`background`, `foreground`, `accent`, `selection`, `muted`,
+`red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `magenta`), and the ones
+you leave out keep following the desktop. `mode = "light"` or `"dark"` holds
+Trailboard to one, with the theme's colours made to fit if it is the other
+kind; `"follow"` is the default. Panels, lines and text strengths are worked
+out from the result.
+
 ## Running it
 
 `trailboard --help` lists the options. If Trailboard panics, a report (version,

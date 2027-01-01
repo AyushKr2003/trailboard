@@ -12,12 +12,16 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 ### Added
 
 - **One config file, `~/.config/trailboard/config.toml`**, for settings,
-  keys and aliases. Edit it by hand or keep using the settings page and
+  keys, aliases and theme colours. Edit it by hand or keep using the settings page and
   `:set`, which change only that value and keep your comments. It can be
   split with `import = ["keys.toml", …]`. Saving it applies it at once, and
   `:config` opens it in your text editor. Anything wrong is reported with
   its file and line, and the rest still loads; if the file can't be read
   at all, the last one that worked is used.
+
+- **Your own colours:** `[theme]` in `config.toml` sets any of the theme's
+  colours over the desktop's, and `mode = "light"` or `"dark"` holds
+  Trailboard to one whatever the desktop is.
 
 ### Changed
 

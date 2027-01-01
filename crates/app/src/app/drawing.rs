@@ -1584,6 +1584,7 @@ impl App {
             self.pending.since().map(|at| at + PREFIX_PANEL_AFTER),
             self.peek.deadline(),
             self.desktop.as_ref().and_then(Desktop::deadline),
+            self.config_watch.as_ref().and_then(|w| w.deadline()),
             self.script.as_ref().and_then(Script::deadline),
             self.text_due.values().min().copied(),
             self.later.iter().map(|l| l.at).min(),

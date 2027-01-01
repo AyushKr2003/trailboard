@@ -150,7 +150,7 @@ impl Desktop {
 /// reading don't: reading the theme (`Desktop::read`) opens the files it
 /// watches, and counting that as a change re-read them every 80 ms, waking
 /// the app for a frame each time.
-fn changes_files(kind: &EventKind) -> bool {
+pub(crate) fn changes_files(kind: &EventKind) -> bool {
     !matches!(kind, EventKind::Access(a) if *a != AccessKind::Close(AccessMode::Write))
 }
 

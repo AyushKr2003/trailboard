@@ -400,8 +400,8 @@ impl App {
                     Err(e) => self.toast(format!("{}: {e}", parsed.spec.name)),
                 }
             }
-            Cmd::ReloadKeys => self.reload_keys(),
-            Cmd::KeysFile => self.open_keys_file(),
+            Cmd::ConfigReload => self.read_config(true),
+            Cmd::Config => self.open_config(),
             Cmd::Run => {
                 let words = userkeys::words(&arg).and_then(|ws| {
                     ws.iter().map(|w| userkeys::fill(w, &|n| self.placeholder(n, hint_url))).collect::<Result<Vec<_>, _>>()

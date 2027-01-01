@@ -60,6 +60,9 @@ impl App {
             max_live: live_env.unwrap_or(settings.live_pages),
             blocking: crate::system::blocking::Blocking::start(data_dir.clone(), settings.block_ads),
             saved_settings: settings.clone(),
+            config_watch: crate::system::config::ConfigWatch::new(&started.config.files),
+            config: started.config,
+            config_error: started.error.clone(),
             settings,
             live_from_env: live_env.is_some(),
             used: HashMap::new(),
@@ -227,7 +230,8 @@ impl App {
         app.apply_browsing();
         app.apply_site_content();
         app.apply_permissions();
-        app.use_keys(&started.config);
+        app.use_keys();
+        app.say_config_problems();
         if let Some(e) = started.error {
             log::warn!("config: {e}");
             app.toast_for(e, std::time::Duration::from_secs(10));

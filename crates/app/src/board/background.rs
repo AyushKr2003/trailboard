@@ -217,50 +217,59 @@ impl App {
         }
         let before = std::mem::replace(&mut self.settings, s);
         log::info!("setting {key:?} = {}", self.settings.value(key));
-        match key {
-            prefs::Key::Search => self.engine_changed(),
-            prefs::Key::NewCard | prefs::Key::ScrollSpeed | prefs::Key::DownloadTo | prefs::Key::SpacePanel | prefs::Key::ModeLabel => {}
-            prefs::Key::Corners => self.set_theme(self.theme.clone()),
-            prefs::Key::Backdrop => self.backdrop_changed(),
-            prefs::Key::LivePages => {
-                self.max_live = self.settings.live_pages;
-                self.live_from_env = false;
-            }
-            prefs::Key::History => {
-                if !self.settings.history {
-                    self.text_due.clear();
+        self.apply_settings(&[key], &before);
+        self.save_settings();
+    }
+
+    /// Puts settings already changed (from `before`) in force.
+    pub(crate) fn apply_settings(&mut self, keys: &[prefs::Key], before: &Settings) {
+        for &key in keys {
+            match key {
+                prefs::Key::Search => self.engine_changed(),
+                prefs::Key::NewCard | prefs::Key::ScrollSpeed | prefs::Key::DownloadTo | prefs::Key::SpacePanel | prefs::Key::ModeLabel => {}
+                prefs::Key::Corners => self.set_theme(self.theme.clone()),
+                prefs::Key::Backdrop => self.backdrop_changed(),
+                prefs::Key::LivePages => {
+                    self.max_live = self.settings.live_pages;
+                    self.live_from_env = false;
                 }
-            }
-            prefs::Key::PageColours => self.apply_page_scheme(),
-            prefs::Key::BlockAds => web::shield::set_enabled(self.settings.block_ads),
-            prefs::Key::DefaultZoom => {
-                self.zooms.borrow_mut().default = self.settings.default_zoom_factor();
-                for c in self.cards.values() {
-                    c.page.refresh_zoom();
+                prefs::Key::History => {
+                    if !self.settings.history {
+                        self.text_due.clear();
+                    }
                 }
-            }
-            prefs::Key::Spellcheck | prefs::Key::ThirdPartyCookies | prefs::Key::DoNotTrack => self.apply_browsing(),
-            prefs::Key::Language => {
-                // Spelling follows at once; Chromium's network stack only
-                // reads the languages sites are told when it starts.
-                self.apply_browsing();
-                let name = self.settings.value(key);
-                self.toast(format!("Page language: {name} · sites see it after a restart"));
-            }
-            prefs::Key::Proxy => {
-                self.apply_browsing();
-                if self.settings.proxy == prefs::Proxy::Custom
-                    && self.settings.proxy_server.is_empty()
-                {
-                    self.toast("Type the proxy server under Proxy");
+                prefs::Key::PageColours => self.apply_page_scheme(),
+                prefs::Key::BlockAds => web::shield::set_enabled(self.settings.block_ads),
+                prefs::Key::DefaultZoom => {
+                    self.zooms.borrow_mut().default = self.settings.default_zoom_factor();
+                    for c in self.cards.values() {
+                        c.page.refresh_zoom();
+                    }
                 }
-            }
-            prefs::Key::JavaScript | prefs::Key::Images => self.site_content_changed(&before),
-            prefs::Key::Camera | prefs::Key::Microphone | prefs::Key::Location | prefs::Key::Notifications => {
-                self.apply_permissions();
+                prefs::Key::Spellcheck | prefs::Key::ThirdPartyCookies | prefs::Key::DoNotTrack => self.apply_browsing(),
+                prefs::Key::Language => {
+                    // Spelling follows at once; Chromium's network stack only
+                    // reads the languages sites are told when it starts.
+                    self.apply_browsing();
+                    let name = self.settings.value(key);
+                    self.toast(format!("Page language: {name} · sites see it after a restart"));
+                }
+                prefs::Key::Proxy => {
+                    self.apply_browsing();
+                    if self.settings.proxy == prefs::Proxy::Custom
+                        && self.settings.proxy_server.is_empty()
+                    {
+                        self.toast("Type the proxy server under Proxy");
+                    }
+                }
+                // Both in one go: it reloads the pages it touches.
+                prefs::Key::Images if keys.contains(&prefs::Key::JavaScript) => {}
+                prefs::Key::JavaScript | prefs::Key::Images => self.site_content_changed(before),
+                prefs::Key::Camera | prefs::Key::Microphone | prefs::Key::Location | prefs::Key::Notifications => {
+                    self.apply_permissions();
+                }
             }
         }
-        self.save_settings();
     }
 
     /// The settings as in force (the number of live pages may come from

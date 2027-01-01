@@ -172,8 +172,11 @@ import = ["keys.toml", "theme.toml"]   # optional
   lost changes): `configwrite::save` edits only what changed, in the file
   that sets it, and reads the result back before writing. Left: writing
   `[theme]` and keys from the app, if anything there ever changes them.
-- ⬜ 4. **Live reload:** watch `Config::files`, apply on save; `:config`
-  (`$EDITOR`), `:config-reload`; the `?` sheet follows.
+- ✅ 4. **Live reload** (2027-01-01): `system/config.rs` watches the
+  config's files by inotify (nothing runs until one changes) and applies
+  what differs 150 ms after an edit; a file that can't be read changes
+  nothing. `:config` opens the editor, `:config-reload` reads it again
+  (`:keys-file` and `:reload-keys` are aliases). The F1 sheet follows.
 - ⬜ 5. **Theme** overrides and forced mode, with screenshot checks.
 - ⬜ 6. **Docs:** every key in `docs/GUIDE.md`, README, CHANGELOG.
 
@@ -239,11 +242,11 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2027-01-01. M14 steps 1–3: the app reads
+**Last session:** 2027-01-01. M14 steps 1–4: the app reads
 `config.toml` (imports too), makes it from the old files, and saves
-settings into it. Unit tests, clippy, and a scripted run on a headless
+settings into it, and applies edits as they are saved. Unit tests, clippy, and a scripted run on a headless
 sway: migration, `:set`, an alias and a binding, restart, a broken file.
-`:keys-file` now opens the text editor. Earlier that day: the crash on a
+Earlier that day: the crash on a
 "suboptimal" frame (`1d1290e`). Not pushed (the owner says when).
 
 **Release:** v0.3.0 is out (run 46285383702; the Debian and Ubuntu checks
@@ -251,8 +254,7 @@ needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** M14 step 4 (live reload, `:config`), then 5 (theme: read but
-not applied yet). M17 (Windows) after that.
+**Next up:** M14 step 5 (theme: read but not applied yet), then 6 (docs). M17 (Windows) after that.
 
 **Backlog:** `:later` lines aren't saved across quits; the messages log
 is this session's only; after Esc clears a find, n starts again from the

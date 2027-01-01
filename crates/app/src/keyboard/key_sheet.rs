@@ -87,7 +87,7 @@ const FIXED: &[(&str, &[(&str, &str)])] = &[
             ("F1 · ? on the board", "Show / hide these shortcuts (also :keys)"),
             ("Ctrl+G after g, y, …", "In a page: list what can follow"),
             (":messages", "Messages shown lately, lines waiting to run"),
-            (":keys-file", "Your own keys, in config.toml (then :reload-keys)"),
+            (":config", "Edit config.toml: settings and your own keys"),
         ],
     ),
     (

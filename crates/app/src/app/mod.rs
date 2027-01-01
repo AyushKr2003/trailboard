@@ -409,6 +409,11 @@ pub(crate) struct App {
     pub(crate) settings: Settings,
     /// The settings as last read or saved: what differs is written.
     pub(crate) saved_settings: Settings,
+    /// The config as last read.
+    pub(crate) config: storage::config::Config,
+    /// Why the config can't be read, if it can't now.
+    pub(crate) config_error: Option<String>,
+    pub(crate) config_watch: Option<crate::system::config::ConfigWatch>,
     /// Ad and tracker blocking: filter lists and the sites allowed.
     pub(crate) blocking: crate::system::blocking::Blocking,
     /// `TRAILBOARD_MAX_LIVE` set the live-page cap for this run (until the setting changes).

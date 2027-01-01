@@ -14,15 +14,16 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 - **One config file, `~/.config/trailboard/config.toml`**, for settings,
   keys and aliases. Edit it by hand or keep using the settings page and
   `:set`, which change only that value and keep your comments. It can be
-  split with `import = ["keys.toml", …]`. Anything wrong is reported with
+  split with `import = ["keys.toml", …]`. Saving it applies it at once, and
+  `:config` opens it in your text editor. Anything wrong is reported with
   its file and line, and the rest still loads; if the file can't be read
   at all, the last one that worked is used.
 
 ### Changed
 
 - **`settings.json` and the `keys` file move into `config.toml`** at the
-  first start, and are kept as `.bak`. `:keys-file` opens `config.toml` in
-  your text editor.
+  first start, and are kept as `.bak`. `:keys-file` and `:reload-keys` are
+  now `:config` and `:config-reload`; the old names still work.
 - **Solo is Shift+Z, not Tab.** Shift+Z puts the current card in Solo and
   brings it back, from the board or from inside a page (Esc still goes
   back too); Tab no longer does anything on the board. Solo is now a

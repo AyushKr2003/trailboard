@@ -56,6 +56,7 @@ impl App {
     }
 
     pub(crate) fn follow_desktop(&mut self) {
+        self.follow_config();
         self.check_wallpaper(false);
         let before = self.desktop.as_ref().and_then(Desktop::full_window);
         if let Some(t) = self.desktop.as_mut().and_then(|d| d.poll(&self.theme)) {

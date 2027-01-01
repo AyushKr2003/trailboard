@@ -3,7 +3,7 @@
 use scene::keys::{self, Action as KeyAction};
 use scene::userkeys::{self, Mode as KeyMode};
 
-use crate::app::{App, now_ms, open_externally};
+use crate::app::App;
 use crate::keyboard::keymap::KeyIn;
 
 impl App {
@@ -50,52 +50,11 @@ impl App {
         }
     }
 
-    /// Puts the config's keys over the default ones; `:bind`s of this run
-    /// go. Whatever is wrong in the config goes to the log and `:messages`,
-    /// the first also in a toast. Returns how many things were wrong.
-    pub(crate) fn use_keys(&mut self, config: &storage::config::Config) -> usize {
-        let (keys, wrong) = config.keys();
-        self.keys = keys;
+    /// Puts the config's keys over the default ones; `:bind`s of this run go.
+    pub(crate) fn use_keys(&mut self) {
+        self.keys = self.config.keys().0;
         self.pending.clear();
-        log::info!("keys: {} entries from the config", config.entries.len());
-        let problems: Vec<String> = config.problems.iter().chain(&wrong).map(ToString::to_string).collect();
-        for p in &problems {
-            log::warn!("config: {p}");
-        }
-        for p in problems.iter().skip(1) {
-            self.messages.push(p, now_ms());
-        }
-        match problems.as_slice() {
-            [] => {}
-            [p] => self.toast(p.clone()),
-            [p, rest @ ..] => self.toast(format!("{p} · {} more in :messages", rest.len())),
-        }
-        problems.len()
-    }
-
-    /// `:reload-keys`: the keys and aliases in the config, read again.
-    pub(crate) fn reload_keys(&mut self) {
-        match storage::config::load(&storage::config::path()) {
-            Ok(config) => {
-                let config = config.unwrap_or_default();
-                if self.use_keys(&config) == 0 {
-                    let n = config.entries.len();
-                    self.toast(format!("Keys read · {n} {}", if n == 1 { "entry" } else { "entries" }));
-                }
-            }
-            Err(e) => {
-                log::warn!("config: {e}");
-                self.toast(format!("Keys unchanged: {e}"));
-            }
-        }
-    }
-
-    /// `:keys-file`: the config, which has the keys, in the desktop's text
-    /// editor (Chromium would download a `.toml`, not show it).
-    pub(crate) fn open_keys_file(&mut self) {
-        let path = storage::config::path();
-        open_externally(&path.to_string_lossy());
-        self.toast(format!("{} · edit its [keys], then :reload-keys", path.display()));
+        log::info!("keys: {} entries from the config", self.config.entries.len());
     }
 
     /// `:run`: starts `words[0]` with the rest as its arguments, never

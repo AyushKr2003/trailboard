@@ -56,6 +56,15 @@ pub fn peek(data_dir: &Path) -> Settings {
     }
 }
 
+/// Reads the config again while the app runs.
+pub fn reload(path: &Path, data_dir: &Path) -> Result<Option<Config>, config::Problem> {
+    let config = config::load(path)?;
+    if let Some(c) = &config {
+        keep_good(data_dir, c);
+    }
+    Ok(config)
+}
+
 fn last_good(data_dir: &Path) -> Option<Config> {
     config::load(&data_dir.join(GOOD)).ok().flatten()
 }
@@ -144,7 +153,8 @@ fn retire(old: &Path) -> io::Result<PathBuf> {
 const HEADER: &str = "\
 # Trailboard's config: settings, keys and theme, in TOML (https://toml.io).
 # A line starting with # is a note; the settings below that do show their
-# default. Settings changed in the app are written here too.
+# default. Saving this file applies it at once; settings changed in the app
+# are written here too.
 #
 # To split it over files, name them here; this file goes over them:
 # import = [\"keys.toml\", \"~/dotfiles/theme.toml\"]
@@ -157,7 +167,7 @@ const KEYS_HELP: &str = "
 # next-card; F1 lists what keys do), an alias or a : command line, several
 # with |. \"\" unbinds. Write <C-d> Ctrl+D, <A-x> Alt+X, <S-Tab>, <Space>,
 # <F5>, <lt> for <. {url} and {title} are the current page's, {hint-url} the
-# link chosen by :hint. :reload-keys reads the keys again.
+# link chosen by :hint.
 #
 # [keys.page]
 # gs = \"open https://web.archive.org/web/{url}\"

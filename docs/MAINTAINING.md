@@ -57,7 +57,8 @@ misses them. For each new CEF release that the `cef` crate supports:
 2. **Standard pins.** In `scripts/install-cef.sh` set `CEF_VERSION`,
    `STD_SHA1` and `STD_SHA256` (from CEF's build index), and in
    `packaging/arch/PKGBUILD` `_cef`, the top `_cefsha1` and the standard
-   `_cefsha256`.
+   `_cefsha256`. In `scripts/install-cef.ps1`, the same version with the
+   `windows64` checksums.
 3. **Media build.** On `cef-build`, set `CEF_BRANCH`, `CEF_COMMIT` and
    `CEF_SHORT` in `cef.conf` and push; wait for the release
    `cef-<version>-media` (about 10 hours). Put its tag, `.sha1` and

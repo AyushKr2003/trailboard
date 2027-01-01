@@ -1,8 +1,9 @@
 name: Windows
 
-# Builds Trailboard for Windows (x64), zips it with the standard CEF, gives it
-# a short real run, then runs clippy and the tests. The zip is uploaded before
-# those, so a failing test still leaves a build to try. Nothing is published.
+# Builds Trailboard for Windows (x64), zips it with the standard CEF and gives
+# it a short real run; clippy and the tests run beside that. The zip is
+# uploaded before the run, so a failure still leaves a build to try. Nothing
+# is published.
 
 on:
   push:
@@ -34,17 +35,16 @@ jobs:
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" > nul && set" | Where-Object { $_ -match '^(INCLUDE|LIB|LIBPATH|PATH|VC[A-Za-z]*|VS[A-Za-z0-9]*|WindowsSdk[A-Za-z]*|UCRT[A-Za-z]*|UniversalCRT[A-Za-z]*)=' } | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - uses: dtolnay/rust-toolchain@stable
         with: { components: clippy }
+      - name: Engine folder
+        shell: pwsh
+        run: '"CEF_PATH=D:\cef" | Out-File $env:GITHUB_ENV -Append -Encoding utf8'
       - uses: actions/cache@v4
         with:
           path: D:\cef
-          key: cef-windows-${{ hashFiles('crates/web/Cargo.toml') }}
-      - name: Engine folder
+          key: cef-windows-${{ hashFiles('scripts/install-cef.ps1') }}
+      - name: CEF (standard build)
         shell: pwsh
-        # cef-dll-sys downloads the CEF it is pinned to (checked by SHA-1)
-        # into a folder named after its version in here.
-        run: |
-          New-Item -ItemType Directory -Force D:\cef | Out-Null
-          "CEF_PATH=D:\cef" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+        run: scripts\install-cef.ps1
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
       - name: Build
@@ -53,8 +53,7 @@ jobs:
       - name: Bundle
         shell: pwsh
         run: |
-          $cef = (Get-ChildItem D:\cef -Recurse -Filter libcef.dll | Select-Object -First 1).DirectoryName
-          if (-not $cef) { throw "no libcef.dll" }
+          $cef = $env:CEF_PATH
           New-Item -ItemType Directory out | Out-Null
           # CEF's runtime, without its headers, sources and import libraries.
           Get-ChildItem $cef | Where-Object { $_.Name -notin 'include','cmake','libcef_dll','CMakeLists.txt' -and $_.Extension -notin '.lib','.pdb' -and $_.Name -notlike 'bootstrap*' } | Copy-Item -Destination out -Recurse
@@ -109,12 +108,40 @@ jobs:
             run/crash.log
           if-no-files-found: ignore
 
-      - name: Clippy
-        if: always()
-        run: cargo clippy --release --locked --all-targets -- -D warnings
-      - name: Test
-        if: always()
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [clippy, test]
+    steps:
+      - uses: actions/checkout@v4
+      - name: MSVC environment
         shell: pwsh
         run: |
-          $env:PATH = "$PWD\target\release;$env:PATH"
-          cargo test --release --locked --no-fail-fast
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" > nul && set" | Where-Object { $_ -match '^(INCLUDE|LIB|LIBPATH|PATH|VC[A-Za-z]*|VS[A-Za-z0-9]*|WindowsSdk[A-Za-z]*|UCRT[A-Za-z]*|UniversalCRT[A-Za-z]*)=' } | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - name: Engine folder
+        shell: pwsh
+        run: '"CEF_PATH=D:\cef" | Out-File $env:GITHUB_ENV -Append -Encoding utf8'
+      - uses: actions/cache@v4
+        with:
+          path: D:\cef
+          key: cef-windows-${{ hashFiles('scripts/install-cef.ps1') }}
+      - name: CEF (standard build)
+        shell: pwsh
+        run: scripts\install-cef.ps1
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - name: Clippy
+        if: matrix.what == 'clippy'
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        if: matrix.what == 'test'
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:CEF_PATH;$env:PATH"
+          cargo test --locked --no-fail-fast

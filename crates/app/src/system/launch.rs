@@ -275,18 +275,20 @@ mod tests {
         value.trim_matches('"')
     }
 
-    /// The engine pins live in three places that must move together (see
+    /// The engine pins live in four places that must move together (see
     /// "Updating CEF" in docs/MAINTAINING.md): the `cef` crate this is built with,
-    /// `scripts/install-cef.sh` and the Arch PKGBUILD.
+    /// `scripts/install-cef.sh`, `scripts/install-cef.ps1` and the Arch PKGBUILD.
     #[test]
     fn engine_pins_agree() {
         let script = include_str!("../../../../scripts/install-cef.sh");
+        let windows = include_str!("../../../../scripts/install-cef.ps1");
         let pkgbuild = include_str!("../../../../packaging/arch/PKGBUILD");
         let built = web::engine_version();
         let (major, minor, patch) = web::built_engine_version();
         let tag = format!("cef-{major}.{minor}.{patch}-media");
 
         assert_eq!(shell_var(script, "CEF_VERSION"), built, "install-cef.sh pins another CEF than the cef crate");
+        assert_eq!(shell_var(windows, "$CEF_VERSION"), built, "install-cef.ps1 pins another CEF than the cef crate");
         assert_eq!(shell_var(pkgbuild, "_cef"), built, "the PKGBUILD pins another CEF than the cef crate");
         assert_eq!(shell_var(script, "COD_TAG"), tag, "install-cef.sh's media release isn't this version's");
         assert!(pkgbuild.contains(&format!("/releases/download/{tag}/")), "the PKGBUILD's media release isn't {tag}");

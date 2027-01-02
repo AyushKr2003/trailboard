@@ -250,21 +250,26 @@ screenshot check for visual changes.
 
 ## 6. Handoff (updated at the end of every session)
 
-**Last session:** 2027-01-01. M17 steps 1 and 4, most of 2, on the `windows`
-branch: every Linux-only part has a Windows side, and each push there builds
-a zip, types into a page and the palette on GitHub's Windows machine, and
-runs clippy and the tests (run 53166382262, all green). Not seen yet: a real
-GPU, high DPI, sound and video, IME and AltGr. Earlier that day: M14 (config
-file) and the crash on a "suboptimal" frame (`1d1290e`), on `master`.
+**Last session:** 2027-01-02, on the `windows` branch, from the owner's first
+run on a real Windows PC (Intel UHD on D3D12, 1920 wide; no errors in the
+log). They saw lag, and blurry notes. Blur: notes lay out at their card's
+size but were rastered at web pages' scale; they now have their own
+(`App::set_page_scales`), on Linux too; checked in a headless sway. Lag:
+winit doesn't pace redraws on Windows, so each frame waited for vsync in
+D3D12's acquire on the main thread, holding up CEF; `system::frame_clock`
+waits on a thread (`DwmFlush`) instead. That is from reading the code: it
+type-checks for Windows but hasn't run there, and the log had no timings.
+`run-with-log.bat` now sets `TRAILBOARD_PERF`. Not seen yet: high DPI,
+sound and video, IME and AltGr.
 
 **Release:** v0.3.0 is out (run 46285383702; the Debian and Ubuntu checks
 needed libxfixes3 and libcairo2). `curl … | bash` from the live release
 installs the media build. Not done: arm64 (owner: x86_64 only for now);
 the actions still use Node 20 versions (warnings only).
 
-**Next up:** the owner tries the zip on their Windows PC and sends
-`trailboard-logs` (`run-with-log.bat` makes it); fix what it shows (M17 steps
-3 and 5). Then CEF's sandbox on Windows, before any release there. A Linux
+**Next up:** the owner tries the new zip and says whether the lag is gone;
+if not, the `perf:` lines in `trailboard-logs` say where the time goes (M17
+steps 3 and 5). Then CEF's sandbox on Windows, before any release there. A Linux
 release first if the owner wants one (the config file, the memory work and
 the crash fix are unreleased).
 

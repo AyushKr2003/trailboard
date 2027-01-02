@@ -52,6 +52,12 @@ entry-by-entry log up to 2026-11-21 is in git: `git show f554118:CHANGELOG.md`.
 - **A crash when the display reports a "suboptimal" frame** (seen during
   repeated screen captures on NVIDIA): the frame is drawn as usual and the
   window's surface is set up again before the next one.
+- **Blurry notes and sticky notes on the board:** they were painted at the
+  scale of a web page, about half their size on screen, and stretched. They
+  are now painted at exactly the size shown.
+- **Lag on Windows** (not yet confirmed on a real PC): the main loop waited
+  for the display inside the renderer, with pages and input held up behind
+  it. It now keeps running between frames.
 
 ### Docs
 

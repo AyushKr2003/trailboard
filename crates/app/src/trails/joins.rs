@@ -540,7 +540,7 @@ impl App {
         // Pages go straight back to the board's raster scale (where the camera
         // is heading), so they lay out once instead of at 1:1 and again once it rests.
         let zoom = self.camera_goal.map_or(self.camera.zoom, |g| g.zoom);
-        self.page_scale = self.board_page_scale(zoom);
+        self.set_page_scales(zoom);
         // It shrinks back into its place (following the camera if that glides).
         self.read_morph = (!self.still).then(|| ReadMorph { id, entering: false, start: Instant::now() });
     }
@@ -604,12 +604,12 @@ impl App {
         // The scale first, so pages that wake below start at it rather than
         // at the old one and then lay out again.
         if settled {
-            self.page_scale = self.settled_page_scale();
+            self.set_page_scales(self.camera.zoom);
         }
         self.sync_liveness(settled && !matches!(self.drag, Drag::Pan { .. }));
         let vp = self.viewport();
         let screen = Rect::new(0.0, 0.0, vp.x, vp.y);
-        let page_scale = self.page_scale;
+        let (page_scale, note_scale) = (self.page_scale, self.note_scale);
         let mut updates = Vec::new();
         let read_css = self.read_layout().css;
         for n in self.scene.nodes() {
@@ -620,9 +620,9 @@ impl App {
                 Some(_) => (false, board),
                 None => (self.to_screen_rect(n.frame()).intersects(&screen), board),
             };
-            updates.push((n.id, on_screen, size));
+            updates.push((n.id, on_screen, size, if n.note.is_some() { note_scale } else { page_scale }));
         }
-        for (id, visible, size) in updates {
+        for (id, visible, size, scale) in updates {
             // A docked inspector takes its share of the card.
             let (size, insp) = match self.docks.get(&id) {
                 Some(d) => {
@@ -634,7 +634,7 @@ impl App {
             let (run, focused) = (self.keeps_running(id), self.focused == Some(id));
             if let Some(card) = self.cards.get_mut(&id) {
                 Self::show_card(id, card, visible, run, focused);
-                card.page.resize(size, page_scale);
+                card.page.resize(size, scale);
             }
             if let (Some(d), Some(insp)) = (self.docks.get_mut(&id), insp) {
                 if d.hidden == visible {
@@ -823,19 +823,22 @@ impl App {
         });
     }
 
-    /// The raster scale for pages once the camera rests: the zoom's
-    /// resolution (0.25–2), 1:1 in Solo.
-    pub(crate) fn settled_page_scale(&self) -> f32 {
-        if self.read.is_some() {
-            return Self::page_scale_for(1.0, self.scale());
-        }
-        self.board_page_scale(self.camera.zoom)
+    /// Sets the raster scales for a camera resting at `zoom`: the zoom's
+    /// resolution (0.25–2), 1:1 in Solo. A note lays out at its card's size
+    /// (`card_css`), one world unit per CSS px, so it has a scale of its
+    /// own; at a web page's it would be painted small and stretched.
+    pub(crate) fn set_page_scales(&mut self, zoom: f32) {
+        let solo = Self::page_scale_for(1.0, self.scale());
+        (self.page_scale, self.note_scale) = match self.read {
+            Some(_) => (solo, solo),
+            None => (self.board_page_scale(zoom), Self::page_scale_for(zoom, self.scale())),
+        };
     }
 
     /// The raster scale for pages on the board at camera `zoom`. Pages lay
     /// out at Solo's width (`card_css`), so a card of the default width
     /// shows `CARD_W / read width` world units per CSS px. One scale for all
-    /// cards: Chromium shares page zoom (our raster scale) across a site.
+    /// web cards: Chromium shares page zoom (our raster scale) across a site.
     pub(crate) fn board_page_scale(&self, zoom: f32) -> f32 {
         let css = read::card_css(Vec2::new(scene::CARD_W, scene::CARD_H), self.read_layout().css.0);
         Self::page_scale_for(zoom * scene::CARD_W / css.x, self.scale())

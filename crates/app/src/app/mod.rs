@@ -565,7 +565,10 @@ pub(crate) struct App {
     pub(crate) click_count: i32,
     /// When the camera last changed (used to re-rasterize pages at the settled zoom).
     pub(crate) camera_changed: Instant,
+    /// The raster scale of web pages, and of notes, which lay out at their
+    /// card's size ([`App::set_page_scales`]).
     pub(crate) page_scale: f32,
+    pub(crate) note_scale: f32,
     /// Pages asked for on the command line, opened once the window exists.
     pub(crate) initial_urls: Vec<String>,
     pub(crate) started: Instant,

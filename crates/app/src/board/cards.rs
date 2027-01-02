@@ -91,7 +91,8 @@ impl App {
             None => (n.url.clone(), web::PageKind::Web),
         };
         let jar = self.jar.as_ref();
-        match Page::new(self.page_key(id), &url, kind, (css.x as i32, css.y as i32), self.page_scale, &self.spawn_beside, jar) {
+        let scale = if kind == web::PageKind::Note { self.note_scale } else { self.page_scale };
+        match Page::new(self.page_key(id), &url, kind, (css.x as i32, css.y as i32), scale, &self.spawn_beside, jar) {
             Some(page) => {
                 self.cards.insert(id, Card { page, loading: true, can_back: false, can_forward: false, hidden: false, cursor: web::Cursor::Default, fps: FULL_FPS, held: false });
             }

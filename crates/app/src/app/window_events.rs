@@ -41,7 +41,7 @@ impl ApplicationHandler for App {
         let first_run = spaces::is_first_run(&self.data_dir);
         let restored = self.restore();
         // At the restored camera's resolution, so pages don't lay out twice.
-        self.page_scale = self.settled_page_scale();
+        self.set_page_scales(self.camera.zoom);
         let urls = std::mem::take(&mut self.initial_urls);
         let mut last = None;
         for url in &urls {

@@ -241,8 +241,8 @@ impl App {
                     }
                     let l = self.read_layout();
                     log::info!(
-                        "script read: {:?} css={:?} page_scale={} focused={:?} keys_in_page={} mode={} camera=({:.0},{:.0} z{:.3})",
-                        self.read.map(|r| r.0), l.css, self.page_scale, self.focused.map(|f| f.0), self.keys_in_page,
+                        "script read: {:?} css={:?} page_scale={} note_scale={} focused={:?} keys_in_page={} mode={} camera=({:.0},{:.0} z{:.3})",
+                        self.read.map(|r| r.0), l.css, self.page_scale, self.note_scale, self.focused.map(|f| f.0), self.keys_in_page,
                         if self.entered() { format!("{:?}", self.page_keys) } else { "Board".into() },
                         self.camera.center.x, self.camera.center.y, self.camera.zoom
                     );

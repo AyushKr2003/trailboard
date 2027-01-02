@@ -141,6 +141,7 @@ impl App {
             click_count: 1,
             camera_changed: Instant::now(),
             page_scale: 1.0,
+            note_scale: 1.0,
             initial_urls,
             started: Instant::now(),
             script: Script::from_env(),

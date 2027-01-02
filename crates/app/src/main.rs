@@ -105,6 +105,10 @@ fn main() -> ExitCode {
     web::set_waker(Box::new(move || {
         let _ = proxy.send_event(());
     }));
+    let proxy = event_loop.create_proxy();
+    let clock = system::frame_clock::FrameClock::new(move || {
+        let _ = proxy.send_event(());
+    });
     let mut app = app::App::new(urls, data_dir(), started);
     // Draw every frame, as before frames were compared (to bisect a missed redraw).
     app.always_redraw = std::env::var("TRAILBOARD_REDRAW").is_ok_and(|v| v == "always");
@@ -128,6 +132,8 @@ fn main() -> ExitCode {
     let mut seen_activity = web::activity();
     // The app's deadline the loop last slept towards (the first pass draws).
     let mut deadline = last;
+    // A frame is due, as soon as the display is ready for one.
+    let mut wanted = false;
     let code = loop {
         let event = app.take_event();
         let now = Instant::now();
@@ -142,10 +148,16 @@ fn main() -> ExitCode {
         let activity = web::activity();
         let redraw = moving || event || now >= deadline || activity != seen_activity || app.take_draw_wanted();
         seen_activity = activity;
-        if redraw {
+        wanted |= redraw;
+        if wanted && clock.ready() {
             // Delivered when the compositor is ready for a frame (winit waits
-            // for its frame callback), which wakes the wait below.
+            // for its frame callback), which wakes the wait below. On Windows
+            // it comes at once, and `clock` does that waiting and waking.
             app.request_redraw();
+            clock.start();
+            wanted = false;
+        }
+        if redraw {
             deadline = app.next_deadline(Instant::now());
         } else {
             // Only ever sooner: a timer started on a quiet pass (the idle
